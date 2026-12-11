@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orrery Centrifuge</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage" aria-label="Orrery Centrifuge game viewport">
+    <div class="orrery-bezel">
+      <span class="rivet rivet-tl" aria-hidden="true"></span>
+      <span class="rivet rivet-tr" aria-hidden="true"></span>
+      <span class="rivet rivet-bl" aria-hidden="true"></span>
+      <span class="rivet rivet-br" aria-hidden="true"></span>
+
+      <div class="canvas-shell">
+        <canvas id="gameCanvas" width="1280" height="720">
+          Your browser does not support the HTML5 Canvas element required to run Orrery Centrifuge.
+        </canvas>
+      </div>
+    </div>
+
+    <noscript>
+      <p class="noscript-notice">JavaScript is required to run Orrery Centrifuge.</p>
+    </noscript>
+  </main>
+
+  <script defer src="game.js"></script>
+</body>
+</html>
