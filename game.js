@@ -4,15 +4,16 @@
  * Orrery Centrifuge — 2D HTML5 Canvas Game Scene
  *
  * Architecture:
- *  1. CONFIG               — Logical resolution, timing, palette, orbitals & centrifuges
- *  2. MathUtils            — Deterministic helpers, clamping, interpolation, paths
+ *  1. CONFIG               — Logical resolution, timing, palette, orbitals, centrifuges & ores
+ *  2. MathUtils            — Deterministic helpers, clamping, interpolation, paths & segments
  *  3. SymbolRenderer       — Procedural Canvas vector planetary glyphs & brass gears
  *  4. InputManager         — Pointer (mapped to logical 1280x720) & keyboard state
  *  5. AstronomicalBackdrop — Deep cosmos, nebulae, constellations, celestial grid & stars
  *  6. EpicycleCentrifuge   — Modular epicycle-arm centrifuge with state & collectors
- *  7. OrrerySystem         — Brass gear trains, concentric rings, sun core & planets
- *  8. HudRenderer          — Brass instrument corner filigree, plaques & telemetry
- *  9. Game                 — Fixed-aspect HiDPI canvas scaling, RAF loop & state machine
+ *  7. OreParticleSystem    — Mixed copper, iron & gold ore particles with arm/wall physics
+ *  8. OrrerySystem         — Brass gear trains, concentric rings, sun core & planets
+ *  9. HudRenderer          — Brass instrument corner filigree, plaques & ore yield
+ * 10. Game                 — Fixed-aspect HiDPI canvas scaling, RAF loop & state machine
  */
 
 (function () {
@@ -54,6 +55,8 @@
         x: 640,
         y: 360,
         hubRadius: 38,
+        innerBoundaryRadius: 46,
+        outerBoundaryRadius: 290,
         armCount: 3,
         primaryLength: 146,
         epicycleLength: 58,
@@ -68,6 +71,68 @@
         collectorSymbols: ["terra", "sun", "mars"],
       },
     ]),
+
+    ORE_COLLECTION_STATUS: Object.freeze({
+      ORBITING: "ORBITING",
+      COLLECTING: "COLLECTING",
+      COLLECTED: "COLLECTED",
+    }),
+
+    ORE_TYPES: Object.freeze({
+      copper: {
+        id: "copper",
+        label: "Copper",
+        symbol: "Cu",
+        shape: "diamond",
+        minSize: 4.8,
+        maxSize: 6.2,
+        mass: 1.0,
+        colorLight: "#ffb68a",
+        colorMid: "#e37c4d",
+        colorDark: "#7a3014",
+        glow: "rgba(227, 124, 77, 0.35)",
+        spawnWeight: 0.44,
+      },
+      iron: {
+        id: "iron",
+        label: "Iron",
+        symbol: "Fe",
+        shape: "hexagon",
+        minSize: 6.0,
+        maxSize: 7.6,
+        mass: 1.38,
+        colorLight: "#dce8f5",
+        colorMid: "#8fa1b8",
+        colorDark: "#384352",
+        glow: "rgba(143, 161, 184, 0.3)",
+        spawnWeight: 0.36,
+      },
+      gold: {
+        id: "gold",
+        label: "Gold",
+        symbol: "Au",
+        shape: "crystal",
+        minSize: 4.2,
+        maxSize: 5.4,
+        mass: 1.65,
+        colorLight: "#fff7cc",
+        colorMid: "#ffd24d",
+        colorDark: "#9e670b",
+        glow: "rgba(255, 210, 77, 0.55)",
+        spawnWeight: 0.2,
+      },
+    }),
+
+    ORE_SIMULATION: Object.freeze({
+      PARTICLE_COUNT: 48,
+      MAX_SPEED: 300,
+      SWIRL_ACCEL: 58,
+      DRAG: 0.32,
+      ARM_RESTITUTION: 0.78,
+      WALL_RESTITUTION: 0.82,
+      RESPAWN_DELAY_MIN: 1.4,
+      RESPAWN_DELAY_MAX: 2.6,
+    }),
 
     PALETTE: Object.freeze({
       voidDeep: "#03050b",
@@ -173,6 +238,21 @@
       const dx = x2 - x1;
       const dy = y2 - y1;
       return dx * dx + dy * dy;
+    },
+
+    closestPointOnSegment(px, py, ax, ay, bx, by) {
+      const abx = bx - ax;
+      const aby = by - ay;
+      const lenSq = abx * abx + aby * aby;
+      if (lenSq < 1e-6) {
+        return { x: ax, y: ay, t: 0 };
+      }
+      const t = MathUtils.clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
+      return {
+        x: ax + abx * t,
+        y: ay + aby * t,
+        t,
+      };
     },
 
     roundedRectPath(ctx, x, y, width, height, radius) {
@@ -761,6 +841,8 @@
         x: config.x ?? CONFIG.LOGICAL_WIDTH * 0.5,
         y: config.y ?? CONFIG.LOGICAL_HEIGHT * 0.5,
         hubRadius: config.hubRadius ?? 38,
+        innerBoundaryRadius: config.innerBoundaryRadius ?? (config.hubRadius ?? 38) + 8,
+        outerBoundaryRadius: config.outerBoundaryRadius ?? 290,
         armCount: config.armCount ?? 3,
         primaryLength: config.primaryLength ?? 146,
         epicycleLength: config.epicycleLength ?? 58,
@@ -839,6 +921,7 @@
           worldAngle: 0,
           color: this.config.collectorColors[i % this.config.collectorColors.length],
           symbol: this.config.collectorSymbols[i % this.config.collectorSymbols.length],
+          capturePulse: 0,
         });
         this.trails.push([]);
       }
@@ -856,6 +939,13 @@
 
     adjustDrive(delta) {
       this.setDrive(this.state.targetDrive + delta);
+    }
+
+    triggerCapturePulse(armIndex) {
+      const collector = this.state.collectorPositions[armIndex];
+      if (collector) {
+        collector.capturePulse = 1.0;
+      }
     }
 
     reset() {
@@ -935,6 +1025,9 @@
       this.hoveredCollector = null;
       for (let i = 0; i < this.config.armCount; i++) {
         const collector = this.state.collectorPositions[i];
+        if (collector.capturePulse > 0) {
+          collector.capturePulse = Math.max(0, collector.capturePulse - dt * 2.8);
+        }
 
         // Record short motion trail when moving
         if (Math.abs(drive) > 0.01) {
@@ -1214,7 +1307,7 @@
       ctx.save();
       ctx.translate(collector.x, collector.y);
 
-      // Soft ambient containment aura
+      // Soft ambient containment aura + capture pulse ring
       const auraR = r * (isOverdrive || isHovered ? 2.1 : 1.7);
       const auraGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, auraR);
       auraGrad.addColorStop(0, collector.color);
@@ -1225,6 +1318,17 @@
       ctx.arc(0, 0, auraR, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
+
+      if (collector.capturePulse > 0) {
+        const pulseR = r + (1 - collector.capturePulse) * 18;
+        ctx.strokeStyle = collector.color;
+        ctx.globalAlpha = collector.capturePulse * 0.85;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
 
       // Outer antique brass collector bezel
       const rimGrad = ctx.createLinearGradient(-r, -r, r, r);
@@ -1331,7 +1435,564 @@
   }
 
   /* ========================================================================
-     7. ANCIENT BRASS ORRERY MECHANISM & CELESTIAL BODIES
+     7. MIXED ORE PARTICLE SYSTEM (COPPER, IRON & GOLD)
+     ======================================================================== */
+
+  class OreParticleSystem {
+    constructor(centrifugeSystem) {
+      this.centrifugeSystem = centrifugeSystem;
+      this.particles = [];
+      this.hoveredParticle = null;
+      this.nextId = 1;
+      this.collectedTotals = {
+        copper: 0,
+        iron: 0,
+        gold: 0,
+      };
+
+      this._seedInitialParticles();
+    }
+
+    _pickOreType() {
+      const types = Object.values(CONFIG.ORE_TYPES);
+      const roll = Math.random();
+      let cumulative = 0;
+      for (let i = 0; i < types.length; i++) {
+        cumulative += types[i].spawnWeight;
+        if (roll <= cumulative) return types[i];
+      }
+      return types[0];
+    }
+
+    _createParticle(typeSpec = this._pickOreType(), spawnAngle = Math.random() * Math.PI * 2) {
+      const primary = this.centrifugeSystem.getPrimary();
+      const cx = primary ? primary.config.x : CONFIG.LOGICAL_WIDTH * 0.5;
+      const cy = primary ? primary.config.y : CONFIG.LOGICAL_HEIGHT * 0.5;
+      const rMin = (primary ? primary.config.innerBoundaryRadius : 46) + 12;
+      const rMax = (primary ? primary.config.outerBoundaryRadius : 290) - 12;
+
+      // Area-uniform radial sampling inside the circular chamber
+      const r = Math.sqrt(MathUtils.lerp(rMin * rMin, rMax * rMax, Math.random()));
+      const x = cx + Math.cos(spawnAngle) * r;
+      const y = cy + Math.sin(spawnAngle) * r;
+
+      const size = MathUtils.lerp(typeSpec.minSize, typeSpec.maxSize, Math.random());
+      const drive = primary ? primary.state.currentDrive : 1.0;
+      const baseTangentSpeed = (28 + Math.random() * 44) * (drive === 0 ? 1 : Math.sign(drive));
+      const tx = -Math.sin(spawnAngle);
+      const ty = Math.cos(spawnAngle);
+
+      return {
+        id: this.nextId++,
+        type: typeSpec.id,
+        shape: typeSpec.shape,
+        position: { x, y },
+        velocity: {
+          vx: tx * baseTangentSpeed + (Math.random() - 0.5) * 18,
+          vy: ty * baseTangentSpeed + (Math.random() - 0.5) * 18,
+        },
+        radius: size,
+        mass: typeSpec.mass,
+        rotation: Math.random() * Math.PI * 2,
+        spinSpeed: (Math.random() - 0.5) * 3.2,
+        collected: false,
+        collectionStatus: CONFIG.ORE_COLLECTION_STATUS.ORBITING,
+        collectedBy: null,
+        targetCentrifuge: null,
+        targetCollector: null,
+        collectProgress: 0,
+        respawnTimer: 0,
+        flashTimer: 0,
+      };
+    }
+
+    _seedInitialParticles() {
+      this.particles = [];
+      for (let i = 0; i < CONFIG.ORE_SIMULATION.PARTICLE_COUNT; i++) {
+        this.particles.push(this._createParticle());
+      }
+    }
+
+    reset() {
+      this.collectedTotals.copper = 0;
+      this.collectedTotals.iron = 0;
+      this.collectedTotals.gold = 0;
+      this.hoveredParticle = null;
+      this._seedInitialParticles();
+    }
+
+    /**
+     * Injects a fresh burst of mixed ore particles near the outer feed rim.
+     */
+    spawnBurst(count = 6) {
+      const primary = this.centrifugeSystem.getPrimary();
+      const cx = primary ? primary.config.x : CONFIG.LOGICAL_WIDTH * 0.5;
+      const cy = primary ? primary.config.y : CONFIG.LOGICAL_HEIGHT * 0.5;
+      const rSpawn = (primary ? primary.config.outerBoundaryRadius : 290) - 18;
+
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const particle = this._createParticle(this._pickOreType(), angle);
+        particle.position.x = cx + Math.cos(angle) * rSpawn;
+        particle.position.y = cy + Math.sin(angle) * rSpawn;
+        particle.velocity.vx = -Math.cos(angle) * (40 + Math.random() * 35) - Math.sin(angle) * 45;
+        particle.velocity.vy = -Math.sin(angle) * (40 + Math.random() * 35) + Math.cos(angle) * 45;
+        particle.flashTimer = 0.2;
+        this.particles.push(particle);
+      }
+
+      // Keep total particle pool bounded cleanly
+      const maxPool = CONFIG.ORE_SIMULATION.PARTICLE_COUNT + 24;
+      if (this.particles.length > maxPool) {
+        this.particles.splice(0, this.particles.length - maxPool);
+      }
+    }
+
+    _recycleParticle(particle) {
+      const fresh = this._createParticle(this._pickOreType());
+      particle.type = fresh.type;
+      particle.shape = fresh.shape;
+      particle.position.x = fresh.position.x;
+      particle.position.y = fresh.position.y;
+      particle.velocity.vx = fresh.velocity.vx;
+      particle.velocity.vy = fresh.velocity.vy;
+      particle.radius = fresh.radius;
+      particle.mass = fresh.mass;
+      particle.rotation = fresh.rotation;
+      particle.spinSpeed = fresh.spinSpeed;
+      particle.collected = false;
+      particle.collectionStatus = CONFIG.ORE_COLLECTION_STATUS.ORBITING;
+      particle.collectedBy = null;
+      particle.targetCentrifuge = null;
+      particle.targetCollector = null;
+      particle.collectProgress = 0;
+      particle.respawnTimer = 0;
+      particle.flashTimer = 0.25;
+    }
+
+    _resolveArmCollision(particle, ax, ay, bx, by, armHalfWidth, axVel, ayVel, omega) {
+      const closest = MathUtils.closestPointOnSegment(
+        particle.position.x,
+        particle.position.y,
+        ax,
+        ay,
+        bx,
+        by
+      );
+
+      let dx = particle.position.x - closest.x;
+      let dy = particle.position.y - closest.y;
+      let dist = Math.hypot(dx, dy);
+      const minDist = armHalfWidth + particle.radius;
+
+      if (dist >= minDist) return;
+
+      let nx = 0;
+      let ny = 0;
+      if (dist > 1e-4) {
+        nx = dx / dist;
+        ny = dy / dist;
+      } else {
+        const segLen = Math.hypot(bx - ax, by - ay) || 1;
+        nx = -(by - ay) / segLen;
+        ny = (bx - ax) / segLen;
+      }
+
+      // Separate particle cleanly from the rotating arm beam
+      particle.position.x = closest.x + nx * minDist;
+      particle.position.y = closest.y + ny * minDist;
+
+      // Rigid-body surface velocity of the arm at the contact point
+      const armVx = axVel - omega * (closest.y - ay);
+      const armVy = ayVel + omega * (closest.x - ax);
+
+      const relVx = particle.velocity.vx - armVx;
+      const relVy = particle.velocity.vy - armVy;
+      const relVn = relVx * nx + relVy * ny;
+
+      if (relVn < 0) {
+        const impulse = -(1 + CONFIG.ORE_SIMULATION.ARM_RESTITUTION) * relVn;
+        particle.velocity.vx += impulse * nx + (armVx - particle.velocity.vx) * 0.14;
+        particle.velocity.vy += impulse * ny + (armVy - particle.velocity.vy) * 0.14;
+        particle.spinSpeed += (Math.random() - 0.5) * 4.5;
+        particle.flashTimer = 0.16;
+      }
+    }
+
+    _resolveCircularBoundaries(particle, centrifuge) {
+      const cx = centrifuge.config.x;
+      const cy = centrifuge.config.y;
+      const innerR = centrifuge.config.innerBoundaryRadius;
+      const outerR = centrifuge.config.outerBoundaryRadius;
+
+      const dx = particle.position.x - cx;
+      const dy = particle.position.y - cy;
+      let dist = Math.hypot(dx, dy);
+
+      let rx = 1;
+      let ry = 0;
+      if (dist > 1e-4) {
+        rx = dx / dist;
+        ry = dy / dist;
+      }
+
+      // Inner circular hub collar boundary
+      const minCenterDist = innerR + particle.radius;
+      if (dist < minCenterDist) {
+        particle.position.x = cx + rx * minCenterDist;
+        particle.position.y = cy + ry * minCenterDist;
+
+        const vn = particle.velocity.vx * rx + particle.velocity.vy * ry;
+        if (vn < 0) {
+          particle.velocity.vx -= (1 + CONFIG.ORE_SIMULATION.WALL_RESTITUTION) * vn * rx;
+          particle.velocity.vy -= (1 + CONFIG.ORE_SIMULATION.WALL_RESTITUTION) * vn * ry;
+          particle.flashTimer = 0.12;
+        }
+        return;
+      }
+
+      // Outer circular chamber boundary
+      const maxCenterDist = outerR - particle.radius;
+      if (dist > maxCenterDist) {
+        particle.position.x = cx + rx * maxCenterDist;
+        particle.position.y = cy + ry * maxCenterDist;
+
+        const vn = particle.velocity.vx * rx + particle.velocity.vy * ry;
+        if (vn > 0) {
+          particle.velocity.vx -= (1 + CONFIG.ORE_SIMULATION.WALL_RESTITUTION) * vn * rx;
+          particle.velocity.vy -= (1 + CONFIG.ORE_SIMULATION.WALL_RESTITUTION) * vn * ry;
+          particle.flashTimer = 0.12;
+        }
+      }
+    }
+
+    update(dt, pointer, isPaused) {
+      const centrifuges = this.centrifugeSystem.centrifuges;
+      const primary = this.centrifugeSystem.getPrimary();
+      this.hoveredParticle = null;
+
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        if (p.flashTimer > 0) {
+          p.flashTimer = Math.max(0, p.flashTimer - dt);
+        }
+
+        // 1. Collected particles wait briefly then replenish the chamber
+        if (p.collectionStatus === CONFIG.ORE_COLLECTION_STATUS.COLLECTED) {
+          if (!isPaused) {
+            p.respawnTimer -= dt;
+            if (p.respawnTimer <= 0) {
+              this._recycleParticle(p);
+            }
+          }
+          continue;
+        }
+
+        // 2. Collecting particles spiral inward into their capturing collector dish
+        if (p.collectionStatus === CONFIG.ORE_COLLECTION_STATUS.COLLECTING) {
+          const col = p.targetCollector;
+          if (!col) {
+            this._recycleParticle(p);
+            continue;
+          }
+          p.collectProgress = Math.min(1, p.collectProgress + dt * 4.2);
+          p.position.x = MathUtils.lerp(p.position.x, col.x, Math.min(1, dt * 18));
+          p.position.y = MathUtils.lerp(p.position.y, col.y, Math.min(1, dt * 18));
+          p.rotation += p.spinSpeed * dt * 2.2;
+
+          if (p.collectProgress >= 1) {
+            p.collectionStatus = CONFIG.ORE_COLLECTION_STATUS.COLLECTED;
+            p.collected = true;
+            this.collectedTotals[p.type] = (this.collectedTotals[p.type] || 0) + 1;
+            if (p.targetCentrifuge) {
+              p.targetCentrifuge.triggerCapturePulse(col.armIndex);
+            }
+            p.respawnTimer = MathUtils.lerp(
+              CONFIG.ORE_SIMULATION.RESPAWN_DELAY_MIN,
+              CONFIG.ORE_SIMULATION.RESPAWN_DELAY_MAX,
+              Math.random()
+            );
+          }
+          continue;
+        }
+
+        // 3. Active orbiting physics driven by centrifuge swirl, arms & circular walls
+        if (primary) {
+          const cx = primary.config.x;
+          const cy = primary.config.y;
+          const drive = primary.state.currentDrive;
+          const dx = p.position.x - cx;
+          const dy = p.position.y - cy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const rx = dx / dist;
+          const ry = dy / dist;
+          const tx = -ry;
+          const ty = rx;
+
+          // Centrifugal outward drift + rotational swirl around the chamber
+          if (Math.abs(drive) > 0.005) {
+            const swirlForce = (CONFIG.ORE_SIMULATION.SWIRL_ACCEL * drive) / p.mass;
+            const centrifugalForce = drive * drive * p.mass * 9.5;
+            p.velocity.vx += (tx * swirlForce + rx * centrifugalForce) * dt;
+            p.velocity.vy += (ty * swirlForce + ry * centrifugalForce) * dt;
+          }
+
+          const dragRate = Math.abs(drive) > 0.02 ? CONFIG.ORE_SIMULATION.DRAG : 2.6;
+          const damp = Math.exp(-dragRate * dt);
+          p.velocity.vx *= damp;
+          p.velocity.vy *= damp;
+          if (Math.abs(drive) <= 0.02) {
+            p.spinSpeed *= damp;
+          }
+        }
+
+        // Clamp velocity and integrate position
+        const speed = Math.hypot(p.velocity.vx, p.velocity.vy);
+        if (speed > CONFIG.ORE_SIMULATION.MAX_SPEED) {
+          const s = CONFIG.ORE_SIMULATION.MAX_SPEED / speed;
+          p.velocity.vx *= s;
+          p.velocity.vy *= s;
+        }
+
+        if (!isPaused || speed > 0.4) {
+          p.position.x += p.velocity.vx * dt;
+          p.position.y += p.velocity.vy * dt;
+          p.rotation += p.spinSpeed * dt;
+        }
+
+        // Respond to every centrifuge's rotating arms, circular boundaries & collectors
+        for (let c = 0; c < centrifuges.length; c++) {
+          const cent = centrifuges[c];
+          const cx = cent.config.x;
+          const cy = cent.config.y;
+          const hubOmega = cent.state.rotationSpeeds.hubEffective;
+          const epiWorldOmega = hubOmega + cent.state.rotationSpeeds.epicycleEffective;
+
+          for (let a = 0; a < cent.config.armCount; a++) {
+            const pivot = cent.state.pivotPositions[a];
+            const col = cent.state.collectorPositions[a];
+
+            // Primary brass arm segment
+            this._resolveArmCollision(p, cx, cy, pivot.x, pivot.y, 5.5, 0, 0, hubOmega);
+
+            // Pivot linear velocity for exact epicycle arm contact physics
+            const pivotVx = -hubOmega * (pivot.y - cy);
+            const pivotVy = hubOmega * (pivot.x - cx);
+
+            // Secondary epicycle arm segment
+            this._resolveArmCollision(
+              p,
+              pivot.x,
+              pivot.y,
+              col.x,
+              col.y,
+              3.5,
+              pivotVx,
+              pivotVy,
+              epiWorldOmega
+            );
+          }
+
+          this._resolveCircularBoundaries(p, cent);
+
+          // Check circular collector capture
+          if (!isPaused && Math.abs(cent.state.currentDrive) > 0.05) {
+            for (let a = 0; a < cent.state.collectorPositions.length; a++) {
+              const col = cent.state.collectorPositions[a];
+              const captureR = col.radius + p.radius + 1;
+              if (
+                MathUtils.distanceSq(p.position.x, p.position.y, col.x, col.y) <=
+                captureR * captureR
+              ) {
+                p.collectionStatus = CONFIG.ORE_COLLECTION_STATUS.COLLECTING;
+                p.collectedBy = col.id;
+                p.targetCentrifuge = cent;
+                p.targetCollector = col;
+                p.collectProgress = 0;
+                break;
+              }
+            }
+          }
+        }
+
+        if (
+          pointer.inside &&
+          p.collectionStatus === CONFIG.ORE_COLLECTION_STATUS.ORBITING
+        ) {
+          const hitR = p.radius + 7;
+          if (MathUtils.distanceSq(pointer.x, pointer.y, p.position.x, p.position.y) <= hitR * hitR) {
+            this.hoveredParticle = p;
+          }
+        }
+      }
+    }
+
+    render(ctx) {
+      ctx.save();
+
+      this._drawChamberBoundaries(ctx);
+
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        if (p.collectionStatus === CONFIG.ORE_COLLECTION_STATUS.COLLECTED) continue;
+        this._drawOreParticle(ctx, p);
+      }
+
+      ctx.restore();
+    }
+
+    renderTooltip(ctx) {
+      if (!this.hoveredParticle) return;
+      const p = this.hoveredParticle;
+      const spec = CONFIG.ORE_TYPES[p.type];
+      const boxW = 186;
+      const boxH = 54;
+      const bx = MathUtils.clamp(p.position.x + 18, 16, CONFIG.LOGICAL_WIDTH - boxW - 16);
+      const by = MathUtils.clamp(p.position.y - boxH - 12, 16, CONFIG.LOGICAL_HEIGHT - boxH - 16);
+
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 22, 0.94)";
+      ctx.strokeStyle = spec.colorMid;
+      ctx.lineWidth = 1.2;
+      MathUtils.roundedRectPath(ctx, bx, by, boxW, boxH, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Draw mini ore shape preview inside tooltip
+      ctx.save();
+      ctx.translate(bx + 18, by + 27);
+      this._drawShapePath(ctx, p.shape, 7);
+      ctx.fillStyle = spec.colorMid;
+      ctx.fill();
+      ctx.strokeStyle = spec.colorLight;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = spec.colorLight;
+      ctx.font = '600 11.5px Georgia, "Times New Roman", serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`${spec.label.toUpperCase()} ORE (${spec.symbol})`, bx + 34, by + 8);
+
+      const speed = Math.hypot(p.velocity.vx, p.velocity.vy);
+      ctx.fillStyle = CONFIG.PALETTE.textMuted;
+      ctx.font = '10.5px "Courier New", monospace';
+      ctx.fillText(`STATUS: ${p.collectionStatus}`, bx + 34, by + 24);
+      ctx.fillText(`VEL: ${speed.toFixed(0)} px/s · M:${p.mass.toFixed(1)}`, bx + 34, by + 37);
+      ctx.restore();
+    }
+
+    _drawChamberBoundaries(ctx) {
+      const centrifuges = this.centrifugeSystem.centrifuges;
+      ctx.save();
+      for (let i = 0; i < centrifuges.length; i++) {
+        const c = centrifuges[i].config;
+
+        // Inner circular containment collar
+        ctx.strokeStyle = "rgba(221, 180, 84, 0.24)";
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.innerBoundaryRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Outer circular chamber wall rim (just inside outer astrolabe ring)
+        ctx.strokeStyle = "rgba(250, 231, 172, 0.28)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.outerBoundaryRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawOreParticle(ctx, p) {
+      const spec = CONFIG.ORE_TYPES[p.type];
+      const isHovered = this.hoveredParticle === p;
+      const scale =
+        p.collectionStatus === CONFIG.ORE_COLLECTION_STATUS.COLLECTING
+          ? Math.max(0.2, 1 - p.collectProgress * 0.75)
+          : 1;
+      const r = p.radius * scale;
+
+      ctx.save();
+      ctx.translate(p.position.x, p.position.y);
+      ctx.rotate(p.rotation);
+
+      // Subtle luminescence / impact glint
+      if (p.type === "gold" || p.flashTimer > 0 || isHovered) {
+        const glowR = r * (p.flashTimer > 0 || isHovered ? 2.5 : 2.0);
+        const grad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, glowR);
+        grad.addColorStop(0, p.flashTimer > 0 ? "rgba(255, 250, 220, 0.65)" : spec.glow);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Distinct geometric silhouette by ore type
+      this._drawShapePath(ctx, p.shape, r);
+
+      const oreGrad = ctx.createLinearGradient(-r, -r, r, r);
+      oreGrad.addColorStop(0, spec.colorLight);
+      oreGrad.addColorStop(0.55, spec.colorMid);
+      oreGrad.addColorStop(1, spec.colorDark);
+
+      ctx.fillStyle = oreGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = isHovered ? "#ffffff" : "rgba(255, 245, 220, 0.72)";
+      ctx.lineWidth = isHovered ? 1.5 : 0.9;
+      ctx.stroke();
+
+      // Inner facet highlight line for metallic crystal depth
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.45, -r * 0.2);
+      ctx.lineTo(0, -r * 0.55);
+      ctx.lineTo(r * 0.35, -r * 0.1);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawShapePath(ctx, shape, r) {
+      ctx.beginPath();
+      if (shape === "diamond") {
+        // Faceted copper lozenge
+        ctx.moveTo(0, -r * 1.25);
+        ctx.lineTo(r * 0.92, 0);
+        ctx.lineTo(0, r * 1.25);
+        ctx.lineTo(-r * 0.92, 0);
+      } else if (shape === "hexagon") {
+        // Heavy angular iron hex nugget
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const jitter = i % 2 === 0 ? 1.04 : 0.9;
+          const px = Math.cos(a) * r * jitter;
+          const py = Math.sin(a) * r * jitter;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      } else {
+        // Luminous 6-point gold crystal shard
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * Math.PI * 2;
+          const rad = i % 2 === 0 ? r * 1.32 : r * 0.56;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      }
+      ctx.closePath();
+    }
+  }
+
+  /* ========================================================================
+     8. ANCIENT BRASS ORRERY MECHANISM & CELESTIAL BODIES
      ======================================================================== */
 
   class OrrerySystem {
@@ -1935,17 +2596,18 @@
   }
 
   /* ========================================================================
-     8. HUD & BRASS FILIGREE RENDERER
+     9. HUD & BRASS FILIGREE RENDERER
      ======================================================================== */
 
   class HudRenderer {
-    render(ctx, gameState, orrery, centrifuges) {
+    render(ctx, gameState, orrery, centrifuges, oreSystem) {
       const w = CONFIG.LOGICAL_WIDTH;
       const h = CONFIG.LOGICAL_HEIGHT;
 
       ctx.save();
       this._drawCornerFiligree(ctx, w, h);
       this._drawTitlePlate(ctx);
+      this._drawOreAssayPlate(ctx, oreSystem);
       this._drawTelemetryPlate(ctx, w, gameState, orrery, centrifuges);
       this._drawControlsHint(ctx, w, h, gameState);
       ctx.restore();
@@ -2014,6 +2676,44 @@
       ctx.fillText("ASTRONOMICAL MECHANISM", 70, 54);
     }
 
+    _drawOreAssayPlate(ctx, oreSystem) {
+      // Compact ore collection readout tucked neatly under top-left title plate
+      ctx.fillStyle = "rgba(7, 11, 24, 0.72)";
+      ctx.strokeStyle = "rgba(221, 180, 84, 0.30)";
+      ctx.lineWidth = 1;
+      MathUtils.roundedRectPath(ctx, 32, 84, 248, 34, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      const items = [
+        { spec: CONFIG.ORE_TYPES.copper, x: 48 },
+        { spec: CONFIG.ORE_TYPES.iron, x: 126 },
+        { spec: CONFIG.ORE_TYPES.gold, x: 204 },
+      ];
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.font = '600 11px "Courier New", monospace';
+
+      for (let i = 0; i < items.length; i++) {
+        const { spec, x } = items[i];
+        const count = oreSystem.collectedTotals[spec.id] || 0;
+
+        ctx.save();
+        ctx.translate(x, 101);
+        oreSystem._drawShapePath(ctx, spec.shape, 5.2);
+        ctx.fillStyle = spec.colorMid;
+        ctx.fill();
+        ctx.strokeStyle = spec.colorLight;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = spec.colorLight;
+        ctx.fillText(`${spec.symbol}:${count}`, x + 11, 102);
+      }
+    }
+
     _drawTelemetryPlate(ctx, w, gameState, orrery, centrifuges) {
       // Positioned cleanly in top-right corner away from central orrery & right gears
       const boxW = 266;
@@ -2063,7 +2763,7 @@
 
       const pauseVerb = gameState === CONFIG.GAME_STATES.PAUSED ? "Resume" : "Pause";
       ctx.fillText(
-        `[Space / Click Sun] ${pauseVerb}   ·   [W / S or Wheel] Drive Speed   ·   [R] Reset Epoch`,
+        `[Space / Sun] ${pauseVerb}   ·   [W / S / Wheel] Drive   ·   [F] Feed Ore   ·   [R] Reset`,
         w * 0.5,
         h - 14
       );
@@ -2071,7 +2771,7 @@
   }
 
   /* ========================================================================
-     9. GAME ENGINE & LIFECYCLE
+     10. GAME ENGINE & LIFECYCLE
      ======================================================================== */
 
   class Game {
@@ -2088,6 +2788,7 @@
       this.backdrop = new AstronomicalBackdrop(CONFIG.LOGICAL_WIDTH, CONFIG.LOGICAL_HEIGHT);
       this.orrery = new OrrerySystem(CONFIG.LOGICAL_WIDTH * 0.5, CONFIG.LOGICAL_HEIGHT * 0.5);
       this.centrifuges = new CentrifugeSystem(CONFIG.CENTRIFUGES);
+      this.ores = new OreParticleSystem(this.centrifuges);
       this.hud = new HudRenderer();
 
       this._resizeHandler = () => this.resizeCanvas();
@@ -2165,9 +2866,14 @@
         this.centrifuges.adjustAllDrives(delta);
       }
 
+      if (this.input.wasKeyPressed("KeyF")) {
+        this.ores.spawnBurst(8);
+      }
+
       if (this.input.wasKeyPressed("KeyR")) {
         this.orrery.reset();
         this.centrifuges.resetAll();
+        this.ores.reset();
         this.state = CONFIG.GAME_STATES.RUNNING;
       }
     }
@@ -2178,6 +2884,7 @@
       this.backdrop.update(dt);
       this.orrery.update(dt, this.input.pointer, isPaused);
       this.centrifuges.update(dt, this.input.pointer, isPaused);
+      this.ores.update(dt, this.input.pointer, isPaused);
       this.input.endFrame();
     }
 
@@ -2185,12 +2892,17 @@
       const scaleX = this.canvas.width / CONFIG.LOGICAL_WIDTH;
       const scaleY = this.canvas.height / CONFIG.LOGICAL_HEIGHT;
       const collectorHovered = this.centrifuges.hasHoveredCollector();
+      const oreHovered = this.ores.hoveredParticle !== null;
 
       this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
       this.backdrop.render(this.ctx);
-      this.orrery.render(this.ctx, collectorHovered);
+      this.orrery.render(this.ctx, collectorHovered || oreHovered);
+      this.ores.render(this.ctx);
       this.centrifuges.render(this.ctx);
-      this.hud.render(this.ctx, this.state, this.orrery, this.centrifuges);
+      if (!collectorHovered) {
+        this.ores.renderTooltip(this.ctx);
+      }
+      this.hud.render(this.ctx, this.state, this.orrery, this.centrifuges, this.ores);
     }
 
     frame(timestamp) {
