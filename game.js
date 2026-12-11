@@ -1,16 +1,17 @@
 "use strict";
 
 /**
- * Orrery Centrifuge — 2D HTML5 Canvas Game Foundation
+ * Orrery Centrifuge — 2D HTML5 Canvas Game Scene
  *
  * Architecture:
- *  1. CONFIG         — Logical resolution, timing limits, palette, orbital specs
- *  2. MathUtils      — Deterministic helpers, clamping, linear interpolation
- *  3. InputManager   — Pointer (mapped to logical 1280x720) & keyboard state
- *  4. Starfield      — Multi-layered procedural cosmic background & nebula glow
- *  5. OrrerySystem   — Brass gearwork, orbital rings, celestial bodies & telemetry
- *  6. HudRenderer    — Brass corner filigree, status readout & subtle controls
- *  7. Game           — Fixed-aspect HiDPI canvas scaling, RAF loop & state machine
+ *  1. CONFIG               — Logical resolution, timing, brass/cosmic palette, orbitals
+ *  2. MathUtils            — Deterministic helpers, clamping, interpolation, paths
+ *  3. SymbolRenderer       — Procedural Canvas vector planetary glyphs & brass gears
+ *  4. InputManager         — Pointer (mapped to logical 1280x720) & keyboard state
+ *  5. AstronomicalBackdrop — Deep cosmos, nebulae, constellations, celestial grid & stars
+ *  6. OrrerySystem         — Brass gear trains, concentric rings, sun core & planets
+ *  7. HudRenderer          — Brass instrument corner filigree, plaques & telemetry
+ *  8. Game                 — Fixed-aspect HiDPI canvas scaling, RAF loop & state machine
  */
 
 (function () {
@@ -22,7 +23,7 @@
     LOGICAL_WIDTH: 1280,
     LOGICAL_HEIGHT: 720,
     MAX_DPR: 2,
-    MAX_DELTA_SECONDS: 0.05, // Prevents physics jumps after tab switches
+    MAX_DELTA_SECONDS: 0.05,
 
     GAME_STATES: Object.freeze({
       RUNNING: "RUNNING",
@@ -38,85 +39,94 @@
     }),
 
     PALETTE: Object.freeze({
-      voidDeep: "#04060d",
-      voidMid: "#0a1022",
-      nebulaTeal: "rgba(32, 92, 120, 0.16)",
-      nebulaViolet: "rgba(92, 54, 124, 0.14)",
+      voidDeep: "#03050b",
+      voidMid: "#090f20",
+      voidCore: "#111b3a",
+      nebulaTeal: "rgba(30, 96, 128, 0.16)",
+      nebulaViolet: "rgba(94, 52, 132, 0.14)",
+      nebulaGold: "rgba(186, 132, 42, 0.09)",
 
-      brassHighlight: "#f6e3a4",
-      brassBright: "#d8b153",
-      brassMid: "#a67c2e",
-      brassShadow: "#5b4012",
-      brassDark: "#241806",
-      brassLine: "rgba(216, 177, 83, 0.28)",
-      brassFaint: "rgba(216, 177, 83, 0.10)",
+      brassHighlight: "#fae7ac",
+      brassBright: "#ddb454",
+      brassMid: "#a67a28",
+      brassShadow: "#5c3f11",
+      brassDark: "#241705",
+      brassLine: "rgba(221, 180, 84, 0.36)",
+      brassFaint: "rgba(221, 180, 84, 0.12)",
 
-      sunCore: "#fff5cc",
-      sunAmber: "#ffb833",
-      sunCorona: "rgba(255, 176, 52, 0.34)",
+      sunCore: "#fff8d6",
+      sunAmber: "#ffbe3b",
+      sunEdge: "#b86410",
+      sunCorona: "rgba(255, 182, 56, 0.36)",
 
-      starlight: "#eef2ff",
-      textMuted: "rgba(234, 230, 217, 0.65)",
+      starlight: "#eef3ff",
+      textMuted: "rgba(234, 230, 217, 0.68)",
     }),
 
+    // Kept strictly inside 1280x720 (outer chassis R = 320, innerR = 296 -> y: 40..680)
     ORBITALS: Object.freeze([
       {
         name: "Aurelia I",
-        radius: 92,
+        symbol: "mercury",
+        radius: 78,
         bodyRadius: 7,
-        baseSpeed: 1.35,
-        startAngle: 0.4,
-        colorLight: "#e8c49a",
-        colorDark: "#6a4320",
-        ringTint: "rgba(216, 177, 83, 0.35)",
+        baseSpeed: 1.42,
+        startAngle: 0.45,
+        colorLight: "#ebd0aa",
+        colorDark: "#6a4522",
+        ringTint: "rgba(221, 180, 84, 0.38)",
       },
       {
         name: "Vespera II",
-        radius: 142,
+        symbol: "venus",
+        radius: 122,
         bodyRadius: 10,
-        baseSpeed: 0.88,
-        startAngle: 2.1,
-        colorLight: "#f0d38c",
+        baseSpeed: 0.92,
+        startAngle: 2.15,
+        colorLight: "#f4d88c",
         colorDark: "#7b5314",
-        ringTint: "rgba(216, 177, 83, 0.32)",
+        ringTint: "rgba(221, 180, 84, 0.34)",
       },
       {
         name: "Caelum III",
-        radius: 198,
+        symbol: "terra",
+        radius: 168,
         bodyRadius: 12,
-        baseSpeed: 0.56,
-        startAngle: 4.0,
-        colorLight: "#8fd4f2",
-        colorDark: "#1c4a6b",
-        ringTint: "rgba(143, 212, 242, 0.28)",
+        baseSpeed: 0.58,
+        startAngle: 4.05,
+        colorLight: "#8ed6f5",
+        colorDark: "#1a4a6e",
+        ringTint: "rgba(142, 214, 245, 0.30)",
         hasMoon: true,
       },
       {
         name: "Pyros IV",
-        radius: 256,
+        symbol: "mars",
+        radius: 214,
         bodyRadius: 9,
-        baseSpeed: 0.37,
-        startAngle: 1.15,
-        colorLight: "#e28d6b",
-        colorDark: "#6b2616",
-        ringTint: "rgba(216, 177, 83, 0.26)",
+        baseSpeed: 0.38,
+        startAngle: 1.2,
+        colorLight: "#e58c6a",
+        colorDark: "#6b2515",
+        ringTint: "rgba(221, 180, 84, 0.28)",
       },
       {
         name: "Chronos V",
-        radius: 314,
-        bodyRadius: 16,
+        symbol: "saturn",
+        radius: 260,
+        bodyRadius: 14,
         baseSpeed: 0.22,
-        startAngle: 5.2,
-        colorLight: "#e5ca8f",
-        colorDark: "#6b5023",
-        ringTint: "rgba(216, 177, 83, 0.30)",
+        startAngle: 5.25,
+        colorLight: "#ead094",
+        colorDark: "#694d20",
+        ringTint: "rgba(221, 180, 84, 0.34)",
         hasPlanetaryRing: true,
       },
     ]),
   });
 
   /* ========================================================================
-     2. MATH & DRAWING UTILITIES
+     2. MATH & PATH UTILITIES
      ======================================================================== */
 
   const MathUtils = {
@@ -151,7 +161,269 @@
   };
 
   /* ========================================================================
-     3. INPUT MANAGER
+     3. PROCEDURAL VECTOR SYMBOLS & BRASS GEAR RENDERER
+     ======================================================================== */
+
+  const SymbolRenderer = {
+    /**
+     * Draws classical astronomical & planetary glyphs using pure Canvas paths.
+     */
+    drawPlanetarySymbol(ctx, symbol, x, y, size, color, lineWidth = 1.4) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      const r = size * 0.36;
+
+      switch (symbol) {
+        case "sun": {
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(1.4, size * 0.1), 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+
+        case "mercury": {
+          // Central circle
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.1, r * 0.85, 0, Math.PI * 2);
+          ctx.stroke();
+          // Upper crescent horns
+          ctx.beginPath();
+          ctx.arc(0, -r * 1.15, r * 0.65, 0.2, Math.PI - 0.2);
+          ctx.stroke();
+          // Lower cross
+          ctx.beginPath();
+          ctx.moveTo(0, r * 0.75);
+          ctx.lineTo(0, r * 1.85);
+          ctx.moveTo(-r * 0.65, r * 1.35);
+          ctx.lineTo(r * 0.65, r * 1.35);
+          ctx.stroke();
+          break;
+        }
+
+        case "venus": {
+          ctx.beginPath();
+          ctx.arc(0, -r * 0.45, r * 0.9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, r * 0.45);
+          ctx.lineTo(0, r * 1.75);
+          ctx.moveTo(-r * 0.68, r * 1.15);
+          ctx.lineTo(r * 0.68, r * 1.15);
+          ctx.stroke();
+          break;
+        }
+
+        case "terra": {
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+          ctx.moveTo(-r * 1.15, 0);
+          ctx.lineTo(r * 1.15, 0);
+          ctx.moveTo(0, -r * 1.15);
+          ctx.lineTo(0, r * 1.15);
+          ctx.stroke();
+          break;
+        }
+
+        case "mars": {
+          ctx.beginPath();
+          ctx.arc(-r * 0.25, r * 0.25, r * 0.88, 0, Math.PI * 2);
+          ctx.stroke();
+          const ax = r * 1.15;
+          const ay = -r * 1.15;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.35, -r * 0.35);
+          ctx.lineTo(ax, ay);
+          ctx.moveTo(ax - r * 0.65, ay);
+          ctx.lineTo(ax, ay);
+          ctx.lineTo(ax, ay + r * 0.65);
+          ctx.stroke();
+          break;
+        }
+
+        case "jupiter": {
+          ctx.beginPath();
+          ctx.arc(-r * 0.35, -r * 0.55, r * 0.68, Math.PI * 1.1, Math.PI * 0.15);
+          ctx.lineTo(-r * 0.85, r * 0.75);
+          ctx.lineTo(r * 1.05, r * 0.75);
+          ctx.moveTo(r * 0.45, -r * 0.25);
+          ctx.lineTo(r * 0.45, r * 1.45);
+          ctx.stroke();
+          break;
+        }
+
+        case "saturn": {
+          // Cross at top-left
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.55, -r * 1.45);
+          ctx.lineTo(-r * 0.55, r * 1.15);
+          ctx.moveTo(-r * 1.1, -r * 0.9);
+          ctx.lineTo(0, -r * 0.9);
+          // Sweeping sickle curve
+          ctx.moveTo(-r * 0.55, -r * 0.1);
+          ctx.bezierCurveTo(r * 0.75, -r * 0.65, r * 1.05, r * 0.65, r * 0.15, r * 1.25);
+          ctx.quadraticCurveTo(r * 0.65, r * 1.55, r * 1.05, r * 1.3);
+          ctx.stroke();
+          break;
+        }
+
+        case "crescent": {
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.1, Math.PI * 0.25, Math.PI * 1.75);
+          ctx.quadraticCurveTo(-r * 0.1, 0, Math.cos(Math.PI * 0.25) * r * 1.1, Math.sin(Math.PI * 0.25) * r * 1.1);
+          ctx.stroke();
+          break;
+        }
+
+        default: {
+          // 4-point astrolabe compass star
+          const outer = r * 1.35;
+          const inner = r * 0.32;
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const rad = i % 2 === 0 ? outer : inner;
+            const a = (i * Math.PI) / 4;
+            if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          }
+          ctx.closePath();
+          ctx.stroke();
+          break;
+        }
+      }
+
+      ctx.restore();
+    },
+
+    /**
+     * Draws a detailed metallic brass gear wheel with cut-out spokes, rim bevel, and rivets.
+     */
+    drawBrassGear(ctx, opts) {
+      const {
+        x,
+        y,
+        outerR,
+        innerR,
+        rimInnerR = innerR * 0.76,
+        hubR = innerR * 0.28,
+        teeth = 16,
+        spokes = 5,
+        angle = 0,
+        alpha = 1,
+      } = opts;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.globalAlpha = alpha;
+
+      // 1. Gear tooth silhouette + inner rim cutout using evenodd fill
+      const step = (Math.PI * 2) / teeth;
+      ctx.beginPath();
+      for (let i = 0; i < teeth; i++) {
+        const a0 = i * step;
+        const a1 = a0 + step * 0.2;
+        const a2 = a0 + step * 0.5;
+        const a3 = a0 + step * 0.7;
+
+        if (i === 0) {
+          ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        } else {
+          ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+        }
+        ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+        ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+        ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+      }
+      ctx.closePath();
+
+      // Inner cutout circle (counter-clockwise for solid ring + spokes below)
+      if (spokes > 0 && rimInnerR > hubR + 2) {
+        ctx.moveTo(rimInnerR, 0);
+        ctx.arc(0, 0, rimInnerR, 0, Math.PI * 2, true);
+      }
+
+      const gearGrad = ctx.createLinearGradient(-outerR, -outerR, outerR, outerR);
+      gearGrad.addColorStop(0, CONFIG.PALETTE.brassHighlight);
+      gearGrad.addColorStop(0.35, CONFIG.PALETTE.brassBright);
+      gearGrad.addColorStop(0.7, CONFIG.PALETTE.brassMid);
+      gearGrad.addColorStop(1, CONFIG.PALETTE.brassDark);
+
+      ctx.fillStyle = gearGrad;
+      ctx.fill("evenodd");
+
+      ctx.strokeStyle = "rgba(250, 231, 172, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 2. Decorative spokes bridging hub to rim
+      if (spokes > 0 && rimInnerR > hubR + 2) {
+        const spokeWidth = Math.max(3, outerR * 0.11);
+        for (let i = 0; i < spokes; i++) {
+          const sa = (i / spokes) * Math.PI * 2;
+          ctx.save();
+          ctx.rotate(sa);
+          ctx.fillStyle = gearGrad;
+          ctx.strokeStyle = "rgba(36, 23, 5, 0.85)";
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.rect(hubR * 0.75, -spokeWidth * 0.5, rimInnerR - hubR * 0.65, spokeWidth);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 3. Central hub boss + axle pin
+      ctx.beginPath();
+      ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+      ctx.fillStyle = gearGrad;
+      ctx.fill();
+      ctx.strokeStyle = CONFIG.PALETTE.brassHighlight;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2, hubR * 0.36), 0, Math.PI * 2);
+      ctx.fillStyle = CONFIG.PALETTE.brassDark;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(250, 231, 172, 0.5)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      ctx.restore();
+    },
+
+    drawRivet(ctx, x, y, radius = 2.6) {
+      const grad = ctx.createRadialGradient(
+        x - radius * 0.35,
+        y - radius * 0.35,
+        radius * 0.1,
+        x,
+        y,
+        radius
+      );
+      grad.addColorStop(0, CONFIG.PALETTE.brassHighlight);
+      grad.addColorStop(0.55, CONFIG.PALETTE.brassBright);
+      grad.addColorStop(1, CONFIG.PALETTE.brassDark);
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  };
+
+  /* ========================================================================
+     4. INPUT MANAGER
      ======================================================================== */
 
   class InputManager {
@@ -243,10 +515,6 @@
       return this.keysPressed.has(code);
     }
 
-    isKeyDown(code) {
-      return this.keysDown.has(code);
-    }
-
     endFrame() {
       this.keysPressed.clear();
       this.pointer.justClicked = false;
@@ -255,14 +523,17 @@
   }
 
   /* ========================================================================
-     4. STARFIELD & COSMIC BACKDROP
+     5. ASTRONOMICAL BACKDROP (DEEP COSMOS, CONSTELLATIONS & STARS)
      ======================================================================== */
 
-  class Starfield {
-    constructor(width, height, count = 170) {
+  class AstronomicalBackdrop {
+    constructor(width, height, starCount = 210) {
       this.width = width;
       this.height = height;
-      this.stars = this._generateStars(count);
+      this.cx = width * 0.5;
+      this.cy = height * 0.5;
+      this.stars = this._generateStars(starCount);
+      this.constellations = this._buildConstellations();
     }
 
     _generateStars(count) {
@@ -272,53 +543,168 @@
         stars.push({
           x: Math.random() * this.width,
           y: Math.random() * this.height,
-          radius: 0.55 + layer * 1.45,
-          baseAlpha: 0.25 + layer * 0.6,
-          twinkleSpeed: 0.7 + Math.random() * 2.2,
+          radius: 0.5 + layer * 1.5,
+          baseAlpha: 0.22 + layer * 0.65,
+          twinkleSpeed: 0.6 + Math.random() * 2.1,
           phase: Math.random() * Math.PI * 2,
-          warm: Math.random() < 0.22,
+          warm: Math.random() < 0.26,
+          sparkle: layer > 0.9,
         });
       }
       return stars;
     }
 
+    _buildConstellations() {
+      // Faint astronomical constellation figures tucked into the cosmic corners/flanks
+      return [
+        {
+          nodes: [
+            [74, 154],
+            [118, 128],
+            [162, 168],
+            [128, 224],
+            [74, 154],
+          ],
+        },
+        {
+          nodes: [
+            [1106, 134],
+            [1158, 118],
+            [1202, 156],
+            [1174, 212],
+            [1128, 192],
+          ],
+        },
+        {
+          nodes: [
+            [86, 540],
+            [134, 578],
+            [184, 560],
+            [210, 616],
+          ],
+        },
+        {
+          nodes: [
+            [1092, 572],
+            [1146, 548],
+            [1198, 588],
+            [1160, 636],
+          ],
+        },
+      ];
+    }
+
     update(dt) {
       for (let i = 0; i < this.stars.length; i++) {
-        const star = this.stars[i];
-        star.phase += star.twinkleSpeed * dt;
+        this.stars[i].phase += this.stars[i].twinkleSpeed * dt;
       }
     }
 
     render(ctx) {
-      const cx = this.width * 0.5;
-      const cy = this.height * 0.5;
-
-      // Deep cosmic base gradient
-      const bgGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, this.width * 0.68);
-      bgGrad.addColorStop(0, "#101833");
-      bgGrad.addColorStop(0.5, CONFIG.PALETTE.voidMid);
+      // 1. Deep astronomical void gradient
+      const bgGrad = ctx.createRadialGradient(
+        this.cx,
+        this.cy,
+        36,
+        this.cx,
+        this.cy,
+        this.width * 0.68
+      );
+      bgGrad.addColorStop(0, CONFIG.PALETTE.voidCore);
+      bgGrad.addColorStop(0.42, CONFIG.PALETTE.voidMid);
       bgGrad.addColorStop(1, CONFIG.PALETTE.voidDeep);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, this.width, this.height);
 
-      // Subtle off-center nebula clouds
-      this._drawNebulaBlob(ctx, this.width * 0.22, this.height * 0.28, 300, CONFIG.PALETTE.nebulaViolet);
-      this._drawNebulaBlob(ctx, this.width * 0.78, this.height * 0.72, 340, CONFIG.PALETTE.nebulaTeal);
+      // 2. Subtle cosmic nebulae
+      this._drawNebulaBlob(ctx, this.width * 0.18, this.height * 0.24, 300, CONFIG.PALETTE.nebulaViolet);
+      this._drawNebulaBlob(ctx, this.width * 0.82, this.height * 0.74, 320, CONFIG.PALETTE.nebulaTeal);
+      this._drawNebulaBlob(ctx, this.cx, this.cy, 250, CONFIG.PALETTE.nebulaGold);
 
-      // Twinkling stars
+      // 3. Faint celestial coordinate grid (ecliptic arcs & 12 hour lines)
+      this._drawCelestialGrid(ctx);
+
+      // 4. Constellation hairlines & nodes
+      this._drawConstellations(ctx);
+
+      // 5. Twinkling starfield + 4-point diffraction spikes on bright stars
       for (let i = 0; i < this.stars.length; i++) {
         const star = this.stars[i];
-        const pulse = 0.7 + 0.3 * Math.sin(star.phase);
+        const pulse = 0.68 + 0.32 * Math.sin(star.phase);
         const alpha = star.baseAlpha * pulse;
 
         ctx.fillStyle = star.warm
-          ? `rgba(246, 227, 164, ${alpha.toFixed(3)})`
-          : `rgba(230, 238, 255, ${alpha.toFixed(3)})`;
+          ? `rgba(250, 231, 172, ${alpha.toFixed(3)})`
+          : `rgba(232, 240, 255, ${alpha.toFixed(3)})`;
 
         ctx.beginPath();
         ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
         ctx.fill();
+
+        if (star.sparkle) {
+          const spike = star.radius * 3.2 * pulse;
+          ctx.strokeStyle = star.warm
+            ? `rgba(250, 231, 172, ${(alpha * 0.45).toFixed(3)})`
+            : `rgba(232, 240, 255, ${(alpha * 0.45).toFixed(3)})`;
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(star.x - spike, star.y);
+          ctx.lineTo(star.x + spike, star.y);
+          ctx.moveTo(star.x, star.y - spike);
+          ctx.lineTo(star.x, star.y + spike);
+          ctx.stroke();
+        }
       }
+    }
+
+    _drawCelestialGrid(ctx) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(150, 178, 235, 0.055)";
+      ctx.lineWidth = 1;
+
+      // Concentric astronomical vault rings
+      const gridRadii = [380, 480, 590];
+      for (let i = 0; i < gridRadii.length; i++) {
+        ctx.beginPath();
+        ctx.arc(this.cx, this.cy, gridRadii[i], 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 12 radial celestial meridians
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(this.cx + Math.cos(a) * 324, this.cy + Math.sin(a) * 324);
+        ctx.lineTo(this.cx + Math.cos(a) * 760, this.cy + Math.sin(a) * 760);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawConstellations(ctx) {
+      ctx.save();
+      for (let i = 0; i < this.constellations.length; i++) {
+        const nodes = this.constellations[i].nodes;
+        ctx.strokeStyle = "rgba(221, 180, 84, 0.14)";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        for (let j = 0; j < nodes.length; j++) {
+          const [nx, ny] = nodes[j];
+          if (j === 0) ctx.moveTo(nx, ny);
+          else ctx.lineTo(nx, ny);
+        }
+        ctx.stroke();
+
+        for (let j = 0; j < nodes.length; j++) {
+          const [nx, ny] = nodes[j];
+          ctx.fillStyle = "rgba(250, 231, 172, 0.55)";
+          ctx.beginPath();
+          ctx.arc(nx, ny, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
     _drawNebulaBlob(ctx, x, y, radius, color) {
@@ -333,7 +719,7 @@
   }
 
   /* ========================================================================
-     5. ORRERY MECHANISM & CELESTIAL BODIES
+     6. ANCIENT BRASS ORRERY MECHANISM & CELESTIAL BODIES
      ======================================================================== */
 
   class OrrerySystem {
@@ -347,7 +733,8 @@
       this.targetDrive = CONFIG.DRIVE.DEFAULT_SPEED;
       this.currentDrive = CONFIG.DRIVE.DEFAULT_SPEED;
 
-      this.sunRadius = 30;
+      this.sunRadius = 28;
+      this.outerChassisRadius = 320;
       this.hoveredBody = null;
 
       this.bodies = CONFIG.ORBITALS.map((spec) => ({
@@ -357,6 +744,22 @@
         x: centerX + Math.cos(spec.startAngle) * spec.radius,
         y: centerY + Math.sin(spec.startAngle) * spec.radius,
       }));
+
+      // 12 classical celestial symbols arranged around the outer brass zodiacal ring
+      this.zodiacRingSymbols = [
+        "sun",
+        "mercury",
+        "venus",
+        "terra",
+        "mars",
+        "jupiter",
+        "saturn",
+        "crescent",
+        "compass",
+        "venus",
+        "mars",
+        "jupiter",
+      ];
     }
 
     adjustDrive(delta) {
@@ -380,7 +783,7 @@
     }
 
     isPointOnSun(x, y) {
-      return MathUtils.distanceSq(x, y, this.cx, this.cy) <= (this.sunRadius + 12) ** 2;
+      return MathUtils.distanceSq(x, y, this.cx, this.cy) <= (this.sunRadius + 14) ** 2;
     }
 
     update(dt, pointer, isPaused) {
@@ -390,8 +793,8 @@
 
       if (Math.abs(this.currentDrive) > 0.0005) {
         this.epochSeconds += dt * this.currentDrive;
-        this.gearRotation += dt * 0.45 * this.currentDrive;
-        this.astrolabeRotation -= dt * 0.08 * this.currentDrive;
+        this.gearRotation += dt * 0.55 * this.currentDrive;
+        this.astrolabeRotation -= dt * 0.06 * this.currentDrive;
       }
 
       this.hoveredBody = null;
@@ -407,7 +810,7 @@
         body.y = this.cy + Math.sin(body.angle) * body.radius;
 
         if (pointer.inside) {
-          const hitRadius = body.bodyRadius + 10;
+          const hitRadius = body.bodyRadius + 12;
           if (MathUtils.distanceSq(pointer.x, pointer.y, body.x, body.y) <= hitRadius * hitRadius) {
             this.hoveredBody = body;
           }
@@ -418,7 +821,9 @@
     render(ctx) {
       ctx.save();
 
-      this._drawAstrolabeRing(ctx);
+      this._drawFlankingGearTrains(ctx);
+      this._drawChassisStruts(ctx);
+      this._drawOuterAstrolabeRing(ctx);
       this._drawInnerGearwork(ctx);
       this._drawOrbitTracks(ctx);
       this._drawMechanicalArms(ctx);
@@ -432,38 +837,154 @@
       ctx.restore();
     }
 
-    _drawAstrolabeRing(ctx) {
-      const outerRadius = 338;
-      const innerRadius = 324;
+    _drawFlankingGearTrains(ctx) {
+      // Symmetrical antique brass gear trains flanking the central chassis (within x: 220..1060)
+      const sides = [-1, 1];
+      for (let s = 0; s < sides.length; s++) {
+        const dir = sides[s];
+
+        // Primary drive gear tangent to the outer chassis rim (366 - 46 = 320)
+        const g1x = this.cx + dir * 366;
+        const g1y = this.cy;
+        // Secondary upper idler gear (distance ~72.8 matches pitch radii 42 + 30.5)
+        const g2x = this.cx + dir * 410;
+        const g2y = this.cy - 58;
+        // Lower escapement balance wheel (distance ~68.8 matches pitch radii 42 + 27)
+        const g3x = this.cx + dir * 406;
+        const g3y = this.cy + 56;
+
+        // Brass mounting bridge frame behind the flanking gears
+        ctx.save();
+        ctx.strokeStyle = "rgba(221, 180, 84, 0.38)";
+        ctx.lineWidth = 6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(this.cx + dir * 316, this.cy);
+        ctx.lineTo(g1x, g1y);
+        ctx.lineTo(g2x, g2y);
+        ctx.moveTo(g1x, g1y);
+        ctx.lineTo(g3x, g3y);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(36, 23, 5, 0.85)";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Meshing gears (ratio-matched angular velocities)
+        SymbolRenderer.drawBrassGear(ctx, {
+          x: g1x,
+          y: g1y,
+          outerR: 46,
+          innerR: 38,
+          teeth: 20,
+          spokes: 6,
+          angle: this.gearRotation * dir,
+          alpha: 0.78,
+        });
+
+        SymbolRenderer.drawBrassGear(ctx, {
+          x: g2x,
+          y: g2y,
+          outerR: 34,
+          innerR: 27,
+          teeth: 14,
+          spokes: 5,
+          angle: -this.gearRotation * (20 / 14) * dir + 0.12,
+          alpha: 0.70,
+        });
+
+        SymbolRenderer.drawBrassGear(ctx, {
+          x: g3x,
+          y: g3y,
+          outerR: 30,
+          innerR: 24,
+          teeth: 12,
+          spokes: 4,
+          angle: -this.gearRotation * (20 / 12) * dir + 0.25,
+          alpha: 0.70,
+        });
+
+        // Brass axle rivets on flanking bridge
+        SymbolRenderer.drawRivet(ctx, this.cx + dir * 318, this.cy, 3.2);
+      }
+    }
+
+    _drawChassisStruts(ctx) {
+      // Four diagonal antique brass structural arms anchoring the concentric rings
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const theta = Math.PI * 0.25 + (i * Math.PI) / 2;
+        const rStart = 58;
+        const rEnd = this.outerChassisRadius - 12;
+
+        const x1 = this.cx + Math.cos(theta) * rStart;
+        const y1 = this.cy + Math.sin(theta) * rStart;
+        const x2 = this.cx + Math.cos(theta) * rEnd;
+        const y2 = this.cy + Math.sin(theta) * rEnd;
+
+        const strutGrad = ctx.createLinearGradient(x1, y1, x2, y2);
+        strutGrad.addColorStop(0, "rgba(166, 122, 40, 0.25)");
+        strutGrad.addColorStop(0.5, "rgba(221, 180, 84, 0.16)");
+        strutGrad.addColorStop(1, "rgba(250, 231, 172, 0.34)");
+
+        ctx.strokeStyle = strutGrad;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Fine center groove
+        ctx.strokeStyle = "rgba(36, 23, 5, 0.65)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        SymbolRenderer.drawRivet(ctx, x2, y2, 3);
+      }
+      ctx.restore();
+    }
+
+    _drawOuterAstrolabeRing(ctx) {
+      const outerR = this.outerChassisRadius;
+      const innerR = outerR - 24;
+      const midR = (outerR + innerR) * 0.5;
 
       ctx.save();
       ctx.translate(this.cx, this.cy);
       ctx.rotate(this.astrolabeRotation);
 
-      // Outer engraved brass rings
-      ctx.strokeStyle = CONFIG.PALETTE.brassLine;
+      // Dark metallic inlaid band between brass rims
+      ctx.beginPath();
+      ctx.arc(0, 0, midR, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(18, 14, 10, 0.72)";
+      ctx.lineWidth = outerR - innerR;
+      ctx.stroke();
+
+      // Polished outer and inner brass rims
+      ctx.strokeStyle = "rgba(250, 231, 172, 0.58)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(221, 180, 84, 0.45)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, outerRadius, 0, Math.PI * 2);
+      ctx.arc(0, 0, innerR, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.strokeStyle = CONFIG.PALETTE.brassFaint;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(0, 0, innerRadius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 72 degree tick marks (every 5 degrees)
+      // 72 degree tick marks around the brass bezel
       for (let i = 0; i < 72; i++) {
         const theta = (i / 72) * Math.PI * 2;
         const isMajor = i % 6 === 0;
-        const r1 = isMajor ? innerRadius - 4 : innerRadius + 2;
-        const r2 = outerRadius;
+        const r1 = isMajor ? innerR - 4 : innerR + 1;
+        const r2 = isMajor ? innerR + 7 : innerR + 5;
 
         ctx.strokeStyle = isMajor
-          ? "rgba(246, 227, 164, 0.45)"
-          : "rgba(216, 177, 83, 0.22)";
-        ctx.lineWidth = isMajor ? 1.5 : 1;
+          ? "rgba(250, 231, 172, 0.65)"
+          : "rgba(221, 180, 84, 0.28)";
+        ctx.lineWidth = isMajor ? 1.6 : 1;
 
         ctx.beginPath();
         ctx.moveTo(Math.cos(theta) * r1, Math.sin(theta) * r1);
@@ -471,57 +992,73 @@
         ctx.stroke();
       }
 
+      // 12 engraved golden planetary/celestial symbol medallions around the outer ring
+      for (let i = 0; i < 12; i++) {
+        const theta = (i / 12) * Math.PI * 2 - Math.PI * 0.5;
+        const mx = Math.cos(theta) * (midR + 1);
+        const my = Math.sin(theta) * (midR + 1);
+
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(theta + Math.PI * 0.5);
+
+        ctx.fillStyle = "rgba(10, 14, 28, 0.88)";
+        ctx.strokeStyle = "rgba(221, 180, 84, 0.6)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        SymbolRenderer.drawPlanetarySymbol(
+          ctx,
+          this.zodiacRingSymbols[i],
+          0,
+          0,
+          11,
+          CONFIG.PALETTE.brassHighlight,
+          1.2
+        );
+        ctx.restore();
+      }
+
       ctx.restore();
     }
 
     _drawInnerGearwork(ctx) {
-      // Decorative rotating brass spur gears beneath the sun hub
-      this._drawBrassGear(ctx, this.cx, this.cy, 58, 46, 18, this.gearRotation, 0.45);
-      this._drawBrassGear(ctx, this.cx, this.cy, 44, 34, 12, -this.gearRotation * 1.4, 0.58);
-    }
+      // Multi-layered central brass gear train + rotating reticle beneath the sun
+      SymbolRenderer.drawBrassGear(ctx, {
+        x: this.cx,
+        y: this.cy,
+        outerR: 58,
+        innerR: 48,
+        teeth: 22,
+        spokes: 6,
+        angle: this.gearRotation * 0.6,
+        alpha: 0.50,
+      });
 
-    _drawBrassGear(ctx, x, y, outerR, innerR, teeth, angle, alpha) {
+      SymbolRenderer.drawBrassGear(ctx, {
+        x: this.cx,
+        y: this.cy,
+        outerR: 44,
+        innerR: 36,
+        teeth: 16,
+        spokes: 5,
+        angle: -this.gearRotation * 1.1,
+        alpha: 0.66,
+      });
+
+      // Delicate rotating astrolabe crosshair ring around the sun
       ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(angle);
-      ctx.globalAlpha = alpha;
-
-      const step = (Math.PI * 2) / teeth;
-      ctx.beginPath();
-      for (let i = 0; i < teeth; i++) {
-        const a0 = i * step;
-        const a1 = a0 + step * 0.22;
-        const a2 = a0 + step * 0.48;
-        const a3 = a0 + step * 0.7;
-
-        if (i === 0) {
-          ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-        } else {
-          ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-        }
-        ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
-        ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
-        ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
-      }
-      ctx.closePath();
-
-      const gearGrad = ctx.createLinearGradient(-outerR, -outerR, outerR, outerR);
-      gearGrad.addColorStop(0, CONFIG.PALETTE.brassHighlight);
-      gearGrad.addColorStop(0.5, CONFIG.PALETTE.brassMid);
-      gearGrad.addColorStop(1, CONFIG.PALETTE.brassDark);
-
-      ctx.fillStyle = gearGrad;
-      ctx.fill();
-      ctx.strokeStyle = CONFIG.PALETTE.brassBright;
+      ctx.translate(this.cx, this.cy);
+      ctx.rotate(-this.gearRotation * 0.35);
+      ctx.strokeStyle = "rgba(250, 231, 172, 0.28)";
       ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // Cutout hub ring
+      ctx.setLineDash([6, 6]);
       ctx.beginPath();
-      ctx.arc(0, 0, innerR * 0.68, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(246, 227, 164, 0.4)";
+      ctx.arc(0, 0, 48, 0, Math.PI * 2);
       ctx.stroke();
-
       ctx.restore();
     }
 
@@ -530,45 +1067,86 @@
         const body = this.bodies[i];
         const isHovered = this.hoveredBody === body;
 
-        ctx.strokeStyle = isHovered ? CONFIG.PALETTE.brassBright : body.ringTint;
-        ctx.lineWidth = isHovered ? 1.75 : 1;
-
+        // Primary orbital ring
+        ctx.strokeStyle = isHovered ? CONFIG.PALETTE.brassHighlight : body.ringTint;
+        ctx.lineWidth = isHovered ? 2 : 1.15;
         ctx.beginPath();
         ctx.arc(this.cx, this.cy, body.radius, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Subtle inner brass Vernier track arc that rotates slowly
+        ctx.save();
+        ctx.translate(this.cx, this.cy);
+        ctx.rotate(this.astrolabeRotation * (i % 2 === 0 ? 1.4 : -1.2));
+        ctx.strokeStyle = "rgba(221, 180, 84, 0.14)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([12, 22]);
+        ctx.beginPath();
+        ctx.arc(0, 0, body.radius - 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
     _drawMechanicalArms(ctx) {
-      // Slender brass clockwork arms linking the central spindle to each planet
       for (let i = 0; i < this.bodies.length; i++) {
         const body = this.bodies[i];
+        const dx = Math.cos(body.angle);
+        const dy = Math.sin(body.angle);
+
+        // Main brass clockwork arm from central spindle to planet
         const armGrad = ctx.createLinearGradient(this.cx, this.cy, body.x, body.y);
-        armGrad.addColorStop(0, "rgba(216, 177, 83, 0.08)");
-        armGrad.addColorStop(0.6, "rgba(216, 177, 83, 0.24)");
-        armGrad.addColorStop(1, "rgba(246, 227, 164, 0.45)");
+        armGrad.addColorStop(0, "rgba(221, 180, 84, 0.10)");
+        armGrad.addColorStop(0.55, "rgba(221, 180, 84, 0.28)");
+        armGrad.addColorStop(1, "rgba(250, 231, 172, 0.52)");
 
         ctx.strokeStyle = armGrad;
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.moveTo(this.cx, this.cy);
+        ctx.moveTo(this.cx + dx * 34, this.cy + dy * 34);
         ctx.lineTo(body.x, body.y);
+        ctx.stroke();
+
+        // Short counterweight tail on opposite side of the spindle
+        const tailR = 26 + i * 5;
+        ctx.strokeStyle = "rgba(221, 180, 84, 0.22)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(this.cx - dx * 30, this.cy - dy * 30);
+        ctx.lineTo(this.cx - dx * tailR, this.cy - dy * tailR);
         ctx.stroke();
       }
     }
 
     _drawSun(ctx) {
-      // Outer solar corona glow
+      // Animated subtle solar rays behind corona
+      ctx.save();
+      ctx.translate(this.cx, this.cy);
+      ctx.rotate(this.gearRotation * 0.25);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const rInner = this.sunRadius + 4;
+        const rOuter = i % 2 === 0 ? this.sunRadius + 22 : this.sunRadius + 14;
+        ctx.strokeStyle = "rgba(255, 204, 92, 0.35)";
+        ctx.lineWidth = i % 2 === 0 ? 1.6 : 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rInner, Math.sin(a) * rInner);
+        ctx.lineTo(Math.cos(a) * rOuter, Math.sin(a) * rOuter);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Radiant solar corona glow
       const corona = ctx.createRadialGradient(
         this.cx,
         this.cy,
-        this.sunRadius * 0.4,
+        this.sunRadius * 0.35,
         this.cx,
         this.cy,
         this.sunRadius * 3.1
       );
       corona.addColorStop(0, CONFIG.PALETTE.sunCorona);
-      corona.addColorStop(0.55, "rgba(216, 177, 83, 0.12)");
+      corona.addColorStop(0.55, "rgba(221, 180, 84, 0.12)");
       corona.addColorStop(1, "rgba(0, 0, 0, 0)");
 
       ctx.fillStyle = corona;
@@ -578,25 +1156,36 @@
 
       // Sun sphere
       const sunGrad = ctx.createRadialGradient(
-        this.cx - 8,
-        this.cy - 8,
-        4,
+        this.cx - 7,
+        this.cy - 7,
+        3,
         this.cx,
         this.cy,
         this.sunRadius
       );
       sunGrad.addColorStop(0, CONFIG.PALETTE.sunCore);
       sunGrad.addColorStop(0.55, CONFIG.PALETTE.sunAmber);
-      sunGrad.addColorStop(1, "#a65c12");
+      sunGrad.addColorStop(1, CONFIG.PALETTE.sunEdge);
 
       ctx.fillStyle = sunGrad;
       ctx.beginPath();
       ctx.arc(this.cx, this.cy, this.sunRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Brass containment collar around sun
+      // Subtle engraved solar glyph inside the sun core
+      SymbolRenderer.drawPlanetarySymbol(
+        ctx,
+        "sun",
+        this.cx,
+        this.cy,
+        16,
+        "rgba(120, 56, 6, 0.45)",
+        1.2
+      );
+
+      // Riveted brass containment bezel around sun
       ctx.strokeStyle = CONFIG.PALETTE.brassHighlight;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(this.cx, this.cy, this.sunRadius + 2, 0, Math.PI * 2);
       ctx.stroke();
@@ -607,13 +1196,13 @@
         const body = this.bodies[i];
         const isHovered = this.hoveredBody === body;
 
-        // Subtle brass orbital trail arc behind the planet
-        const trailSpan = MathUtils.clamp(0.42 * Math.abs(this.currentDrive), 0.1, 0.75);
+        // Golden orbital wake arc behind the planet
+        const trailSpan = MathUtils.clamp(0.45 * Math.abs(this.currentDrive), 0.12, 0.78);
         const dir = this.currentDrive >= 0 ? -1 : 1;
         ctx.strokeStyle = isHovered
-          ? "rgba(246, 227, 164, 0.7)"
-          : "rgba(216, 177, 83, 0.35)";
-        ctx.lineWidth = isHovered ? 2.5 : 1.75;
+          ? "rgba(250, 231, 172, 0.78)"
+          : "rgba(221, 180, 84, 0.42)";
+        ctx.lineWidth = isHovered ? 2.6 : 1.8;
         ctx.beginPath();
         ctx.arc(
           this.cx,
@@ -629,16 +1218,16 @@
         if (body.hasPlanetaryRing) {
           ctx.save();
           ctx.translate(body.x, body.y);
-          ctx.rotate(body.angle + 0.5);
-          ctx.strokeStyle = "rgba(246, 227, 164, 0.65)";
+          ctx.rotate(body.angle + 0.45);
+          ctx.strokeStyle = "rgba(250, 231, 172, 0.72)";
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.ellipse(0, 0, body.bodyRadius * 1.9, body.bodyRadius * 0.62, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, body.bodyRadius * 1.95, body.bodyRadius * 0.62, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }
 
-        // Planet body shaded toward the central sun
+        // Planet sphere shaded toward central sun
         const sunDirX = (this.cx - body.x) / body.radius;
         const sunDirY = (this.cy - body.y) / body.radius;
         const highlightX = body.x + sunDirX * body.bodyRadius * 0.42;
@@ -660,26 +1249,40 @@
         ctx.arc(body.x, body.y, body.bodyRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        // Brass mounting bezel around each planet
+        // Ornate brass gimbal collar around each planet
         ctx.strokeStyle = isHovered ? CONFIG.PALETTE.brassHighlight : CONFIG.PALETTE.brassBright;
-        ctx.lineWidth = isHovered ? 2 : 1.25;
+        ctx.lineWidth = isHovered ? 2.2 : 1.35;
         ctx.beginPath();
-        ctx.arc(body.x, body.y, body.bodyRadius + 1.5, 0, Math.PI * 2);
+        ctx.arc(body.x, body.y, body.bodyRadius + 2.5, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Moonlet (Caelum III)
+        // Small tangent planetary symbol marker next to the gimbal
+        const badgeDist = body.bodyRadius + 13;
+        const bx = body.x + Math.cos(body.angle) * badgeDist;
+        const by = body.y + Math.sin(body.angle) * badgeDist;
+        SymbolRenderer.drawPlanetarySymbol(
+          ctx,
+          body.symbol,
+          bx,
+          by,
+          10,
+          isHovered ? CONFIG.PALETTE.brassHighlight : "rgba(250, 231, 172, 0.62)",
+          1.15
+        );
+
+        // Orbiting moonlet (Caelum III)
         if (body.hasMoon) {
-          const moonOrbitR = body.bodyRadius + 11;
+          const moonOrbitR = body.bodyRadius + 13;
           const mx = body.x + Math.cos(body.moonAngle) * moonOrbitR;
           const my = body.y + Math.sin(body.moonAngle) * moonOrbitR;
 
-          ctx.strokeStyle = "rgba(216, 177, 83, 0.22)";
+          ctx.strokeStyle = "rgba(221, 180, 84, 0.24)";
           ctx.lineWidth = 0.8;
           ctx.beginPath();
           ctx.arc(body.x, body.y, moonOrbitR, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.fillStyle = "#dce6f2";
+          ctx.fillStyle = "#e0eaf5";
           ctx.beginPath();
           ctx.arc(mx, my, 2.8, 0, Math.PI * 2);
           ctx.fill();
@@ -688,37 +1291,48 @@
     }
 
     _drawBodyTooltip(ctx, body) {
-      const boxW = 148;
-      const boxH = 44;
-      const offsetX = body.x + 18 + boxW > CONFIG.LOGICAL_WIDTH ? -(boxW + 18) : 18;
-      const offsetY = body.y - boxH - 12 < 12 ? 16 : -(boxH + 12);
-      const bx = body.x + offsetX;
-      const by = body.y + offsetY;
+      const boxW = 168;
+      const boxH = 48;
+      const rawX = body.x + 20;
+      const rawY = body.y - boxH - 14;
+      const bx = MathUtils.clamp(rawX, 16, CONFIG.LOGICAL_WIDTH - boxW - 16);
+      const by = MathUtils.clamp(rawY, 16, CONFIG.LOGICAL_HEIGHT - boxH - 16);
 
       ctx.save();
-      ctx.fillStyle = "rgba(8, 12, 24, 0.9)";
+      ctx.fillStyle = "rgba(6, 10, 22, 0.92)";
       ctx.strokeStyle = CONFIG.PALETTE.brassBright;
-      ctx.lineWidth = 1;
-      MathUtils.roundedRectPath(ctx, bx, by, boxW, boxH, 4);
+      ctx.lineWidth = 1.2;
+      MathUtils.roundedRectPath(ctx, bx, by, boxW, boxH, 5);
       ctx.fill();
       ctx.stroke();
+
+      // Planetary symbol emblem inside tooltip
+      SymbolRenderer.drawPlanetarySymbol(
+        ctx,
+        body.symbol,
+        bx + 18,
+        by + 24,
+        16,
+        CONFIG.PALETTE.brassHighlight,
+        1.4
+      );
 
       ctx.fillStyle = CONFIG.PALETTE.brassHighlight;
       ctx.font = '600 12px Georgia, "Times New Roman", serif';
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(body.name.toUpperCase(), bx + 10, by + 7);
+      ctx.fillText(body.name.toUpperCase(), bx + 34, by + 8);
 
       const deg = (((body.angle * 180) / Math.PI) % 360 + 360) % 360;
       ctx.fillStyle = CONFIG.PALETTE.textMuted;
       ctx.font = '11px "Courier New", monospace';
-      ctx.fillText(`R:${body.radius}  ${deg.toFixed(0)}°`, bx + 10, by + 24);
+      ctx.fillText(`R:${body.radius}  ${deg.toFixed(0)}°`, bx + 34, by + 26);
       ctx.restore();
     }
   }
 
   /* ========================================================================
-     6. HUD & BRASS FILIGREE RENDERER
+     7. HUD & BRASS FILIGREE RENDERER
      ======================================================================== */
 
   class HudRenderer {
@@ -727,17 +1341,17 @@
       const h = CONFIG.LOGICAL_HEIGHT;
 
       ctx.save();
-      this._drawCornerBrackets(ctx, w, h);
+      this._drawCornerFiligree(ctx, w, h);
       this._drawTitlePlate(ctx);
-      this._drawTelemetry(ctx, w, gameState, orrery);
+      this._drawTelemetryPlate(ctx, w, gameState, orrery);
       this._drawControlsHint(ctx, w, h, gameState);
       ctx.restore();
     }
 
-    _drawCornerBrackets(ctx, w, h) {
-      const pad = 20;
-      const len = 28;
-      ctx.strokeStyle = "rgba(216, 177, 83, 0.45)";
+    _drawCornerFiligree(ctx, w, h) {
+      const pad = 18;
+      const len = 32;
+      ctx.strokeStyle = "rgba(221, 180, 84, 0.48)";
       ctx.lineWidth = 1.5;
 
       const corners = [
@@ -754,23 +1368,61 @@
         ctx.lineTo(x, y);
         ctx.lineTo(x + len * sx, y);
         ctx.stroke();
+
+        // Small brass corner arc & rivet
+        ctx.beginPath();
+        ctx.arc(x + 8 * sx, y + 8 * sy, 3.5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(250, 231, 172, 0.35)";
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(221, 180, 84, 0.48)";
+
+        SymbolRenderer.drawRivet(ctx, x + 8 * sx, y + 8 * sy, 2);
       }
     }
 
     _drawTitlePlate(ctx) {
+      // Positioned cleanly in top-left corner away from central orrery & left gears
+      ctx.fillStyle = "rgba(7, 11, 24, 0.72)";
+      ctx.strokeStyle = "rgba(221, 180, 84, 0.34)";
+      ctx.lineWidth = 1;
+      MathUtils.roundedRectPath(ctx, 32, 24, 248, 52, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      SymbolRenderer.drawPlanetarySymbol(
+        ctx,
+        "compass",
+        52,
+        50,
+        18,
+        CONFIG.PALETTE.brassHighlight,
+        1.3
+      );
+
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
 
       ctx.fillStyle = CONFIG.PALETTE.brassHighlight;
-      ctx.font = '600 18px Georgia, "Times New Roman", serif';
-      ctx.fillText("ORRERY CENTRIFUGE", 34, 30);
+      ctx.font = '600 16px Georgia, "Times New Roman", serif';
+      ctx.fillText("ORRERY CENTRIFUGE", 70, 32);
 
       ctx.fillStyle = CONFIG.PALETTE.textMuted;
-      ctx.font = '11px "Courier New", monospace';
-      ctx.fillText("CELESTIAL MECHANICS // STAGE I", 34, 54);
+      ctx.font = '10.5px "Courier New", monospace';
+      ctx.fillText("ASTRONOMICAL MECHANISM", 70, 54);
     }
 
-    _drawTelemetry(ctx, w, gameState, orrery) {
+    _drawTelemetryPlate(ctx, w, gameState, orrery) {
+      // Positioned cleanly in top-right corner away from central orrery & right gears
+      const boxW = 248;
+      const boxX = w - boxW - 32;
+
+      ctx.fillStyle = "rgba(7, 11, 24, 0.72)";
+      ctx.strokeStyle = "rgba(221, 180, 84, 0.34)";
+      ctx.lineWidth = 1;
+      MathUtils.roundedRectPath(ctx, boxX, 24, boxW, 52, 4);
+      ctx.fill();
+      ctx.stroke();
+
       ctx.textAlign = "right";
       ctx.textBaseline = "top";
 
@@ -778,30 +1430,31 @@
       const statusText = isPaused ? "ARRESTED" : "IN MOTION";
       ctx.fillStyle = isPaused ? "#f08c6c" : CONFIG.PALETTE.brassHighlight;
       ctx.font = '600 12px "Courier New", monospace';
-      ctx.fillText(`DRIVE: ${orrery.targetDrive.toFixed(2)}x  [${statusText}]`, w - 34, 32);
+      ctx.fillText(`DRIVE ${orrery.targetDrive.toFixed(2)}x · ${statusText}`, w - 46, 33);
 
       ctx.fillStyle = CONFIG.PALETTE.textMuted;
       ctx.font = '11px "Courier New", monospace';
-      ctx.fillText(`EPOCH: ${orrery.epochSeconds.toFixed(1)}s`, w - 34, 50);
+      ctx.fillText(`EPOCH ${orrery.epochSeconds.toFixed(1)}s`, w - 46, 52);
     }
 
     _drawControlsHint(ctx, w, h, gameState) {
+      // Positioned below the outer brass ring (y = 680) with clear margin
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillStyle = "rgba(234, 230, 217, 0.45)";
+      ctx.fillStyle = "rgba(234, 230, 217, 0.52)";
       ctx.font = '11px "Courier New", monospace';
 
       const pauseVerb = gameState === CONFIG.GAME_STATES.PAUSED ? "Resume" : "Pause";
       ctx.fillText(
-        `[Space / Click Sun] ${pauseVerb}   ·   [W / S or Wheel] Centrifuge Drive   ·   [R] Reset Epoch`,
+        `[Space / Click Sun] ${pauseVerb}   ·   [W / S or Wheel] Drive Speed   ·   [R] Reset Epoch`,
         w * 0.5,
-        h - 22
+        h - 14
       );
     }
   }
 
   /* ========================================================================
-     7. GAME ENGINE & LIFECYCLE
+     8. GAME ENGINE & LIFECYCLE
      ======================================================================== */
 
   class Game {
@@ -815,7 +1468,7 @@
       this.rafId = null;
 
       this.input = new InputManager(canvas);
-      this.starfield = new Starfield(CONFIG.LOGICAL_WIDTH, CONFIG.LOGICAL_HEIGHT);
+      this.backdrop = new AstronomicalBackdrop(CONFIG.LOGICAL_WIDTH, CONFIG.LOGICAL_HEIGHT);
       this.orrery = new OrrerySystem(CONFIG.LOGICAL_WIDTH * 0.5, CONFIG.LOGICAL_HEIGHT * 0.5);
       this.hud = new HudRenderer();
 
@@ -891,7 +1544,7 @@
 
     update(dt) {
       this.handleInput();
-      this.starfield.update(dt);
+      this.backdrop.update(dt);
       this.orrery.update(
         dt,
         this.input.pointer,
@@ -905,7 +1558,7 @@
       const scaleY = this.canvas.height / CONFIG.LOGICAL_HEIGHT;
 
       this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-      this.starfield.render(this.ctx);
+      this.backdrop.render(this.ctx);
       this.orrery.render(this.ctx);
       this.hud.render(this.ctx, this.state, this.orrery);
     }
@@ -923,7 +1576,7 @@
   }
 
   /* ========================================================================
-     8. BOOTSTRAP
+     9. BOOTSTRAP
      ======================================================================== */
 
   function bootstrap() {
@@ -936,7 +1589,6 @@
     const game = new Game(canvas);
     game.init();
 
-    // Expose read-only hook for debugging or future extensions
     window.OrreryGame = game;
   }
 
