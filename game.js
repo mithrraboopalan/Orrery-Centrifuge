@@ -4,14 +4,15 @@
  * Orrery Centrifuge — 2D HTML5 Canvas Game Scene
  *
  * Architecture:
- *  1. CONFIG               — Logical resolution, timing, brass/cosmic palette, orbitals
+ *  1. CONFIG               — Logical resolution, timing, palette, orbitals & centrifuges
  *  2. MathUtils            — Deterministic helpers, clamping, interpolation, paths
  *  3. SymbolRenderer       — Procedural Canvas vector planetary glyphs & brass gears
  *  4. InputManager         — Pointer (mapped to logical 1280x720) & keyboard state
  *  5. AstronomicalBackdrop — Deep cosmos, nebulae, constellations, celestial grid & stars
- *  6. OrrerySystem         — Brass gear trains, concentric rings, sun core & planets
- *  7. HudRenderer          — Brass instrument corner filigree, plaques & telemetry
- *  8. Game                 — Fixed-aspect HiDPI canvas scaling, RAF loop & state machine
+ *  6. EpicycleCentrifuge   — Modular epicycle-arm centrifuge with state & collectors
+ *  7. OrrerySystem         — Brass gear trains, concentric rings, sun core & planets
+ *  8. HudRenderer          — Brass instrument corner filigree, plaques & telemetry
+ *  9. Game                 — Fixed-aspect HiDPI canvas scaling, RAF loop & state machine
  */
 
 (function () {
@@ -30,6 +31,13 @@
       PAUSED: "PAUSED",
     }),
 
+    CENTRIFUGE_STATUS: Object.freeze({
+      ACTIVE: "ACTIVE",
+      OVERDRIVE: "OVERDRIVE",
+      STANDBY: "STANDBY",
+      ARRESTED: "ARRESTED",
+    }),
+
     DRIVE: Object.freeze({
       DEFAULT_SPEED: 1.0,
       MIN_SPEED: -2.5,
@@ -37,6 +45,29 @@
       STEP: 0.25,
       SMOOTHING: 6.0,
     }),
+
+    // Modular centrifuge definitions — additional units can be appended or added at runtime
+    CENTRIFUGES: Object.freeze([
+      {
+        id: "primary-centrifuge",
+        label: "AETHER CORE I",
+        x: 640,
+        y: 360,
+        hubRadius: 38,
+        armCount: 3,
+        primaryLength: 146,
+        epicycleLength: 58,
+        counterweightLength: 20,
+        collectorRadius: 15,
+        hubRotationSpeed: 0.42, // rad/s
+        epicycleRotationSpeed: -1.35, // rad/s relative to primary arm
+        initialHubAngle: -Math.PI * 0.5,
+        armPhaseOffsets: [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3],
+        epicyclePhaseOffsets: [0.3, 2.4, 4.5],
+        collectorColors: ["#5ce1e6", "#ffcf5c", "#f28f6b"],
+        collectorSymbols: ["terra", "sun", "mars"],
+      },
+    ]),
 
     PALETTE: Object.freeze({
       voidDeep: "#03050b",
@@ -719,7 +750,588 @@
   }
 
   /* ========================================================================
-     6. ANCIENT BRASS ORRERY MECHANISM & CELESTIAL BODIES
+     6. MODULAR EPICYCLE-ARM CENTRIFUGE SYSTEM
+     ======================================================================== */
+
+  class EpicycleCentrifuge {
+    constructor(config) {
+      this.config = {
+        id: config.id || `centrifuge-${Date.now()}`,
+        label: config.label || "CENTRIFUGE",
+        x: config.x ?? CONFIG.LOGICAL_WIDTH * 0.5,
+        y: config.y ?? CONFIG.LOGICAL_HEIGHT * 0.5,
+        hubRadius: config.hubRadius ?? 38,
+        armCount: config.armCount ?? 3,
+        primaryLength: config.primaryLength ?? 146,
+        epicycleLength: config.epicycleLength ?? 58,
+        counterweightLength: config.counterweightLength ?? 20,
+        collectorRadius: config.collectorRadius ?? 15,
+        hubRotationSpeed: config.hubRotationSpeed ?? 0.42,
+        epicycleRotationSpeed: config.epicycleRotationSpeed ?? -1.35,
+        initialHubAngle: config.initialHubAngle ?? 0,
+        armPhaseOffsets: config.armPhaseOffsets || null,
+        epicyclePhaseOffsets: config.epicyclePhaseOffsets || null,
+        collectorColors: config.collectorColors || ["#5ce1e6", "#ffcf5c", "#f28f6b"],
+        collectorSymbols: config.collectorSymbols || ["terra", "sun", "mars"],
+      };
+
+      this.hoveredCollector = null;
+      this.trails = [];
+
+      // Explicit JavaScript state variables for arm angles, rotation speeds,
+      // collector positions, and centrifuge status.
+      this.state = {
+        id: this.config.id,
+        label: this.config.label,
+        status: CONFIG.CENTRIFUGE_STATUS.ACTIVE,
+        hubAngle: this.config.initialHubAngle,
+        targetDrive: CONFIG.DRIVE.DEFAULT_SPEED,
+        currentDrive: CONFIG.DRIVE.DEFAULT_SPEED,
+        armAngles: [],
+        epicycleAngles: [],
+        rotationSpeeds: {
+          hubBase: this.config.hubRotationSpeed,
+          epicycleBase: this.config.epicycleRotationSpeed,
+          hubEffective: this.config.hubRotationSpeed,
+          epicycleEffective: this.config.epicycleRotationSpeed,
+          arms: [],
+        },
+        pivotPositions: [],
+        collectorPositions: [],
+      };
+
+      this._initArmsAndCollectors();
+    }
+
+    _initArmsAndCollectors() {
+      const { armCount, initialHubAngle, armPhaseOffsets, epicyclePhaseOffsets } = this.config;
+
+      this.state.armAngles = [];
+      this.state.epicycleAngles = [];
+      this.state.rotationSpeeds.arms = [];
+      this.state.pivotPositions = [];
+      this.state.collectorPositions = [];
+      this.trails = [];
+
+      for (let i = 0; i < armCount; i++) {
+        const armOffset = armPhaseOffsets
+          ? armPhaseOffsets[i % armPhaseOffsets.length]
+          : (i / armCount) * Math.PI * 2;
+        const epiOffset = epicyclePhaseOffsets
+          ? epicyclePhaseOffsets[i % epicyclePhaseOffsets.length]
+          : (i / armCount) * Math.PI * 2;
+
+        this.state.armAngles.push(initialHubAngle + armOffset);
+        this.state.epicycleAngles.push(epiOffset);
+        this.state.rotationSpeeds.arms.push({
+          primarySpeed: this.config.hubRotationSpeed,
+          epicycleSpeed: this.config.epicycleRotationSpeed,
+        });
+        this.state.pivotPositions.push({ armIndex: i, x: 0, y: 0, angle: 0 });
+        this.state.collectorPositions.push({
+          id: `${this.config.id}-C${i + 1}`,
+          shortLabel: `C${i + 1}`,
+          armIndex: i,
+          x: 0,
+          y: 0,
+          radius: this.config.collectorRadius,
+          epicycleAngle: epiOffset,
+          worldAngle: 0,
+          color: this.config.collectorColors[i % this.config.collectorColors.length],
+          symbol: this.config.collectorSymbols[i % this.config.collectorSymbols.length],
+        });
+        this.trails.push([]);
+      }
+
+      this._recomputeKinematics();
+    }
+
+    setDrive(driveMultiplier) {
+      this.state.targetDrive = MathUtils.clamp(
+        Math.round(driveMultiplier * 100) / 100,
+        CONFIG.DRIVE.MIN_SPEED,
+        CONFIG.DRIVE.MAX_SPEED
+      );
+    }
+
+    adjustDrive(delta) {
+      this.setDrive(this.state.targetDrive + delta);
+    }
+
+    reset() {
+      this.state.targetDrive = CONFIG.DRIVE.DEFAULT_SPEED;
+      this.state.hubAngle = this.config.initialHubAngle;
+      this.state.status = CONFIG.CENTRIFUGE_STATUS.ACTIVE;
+      this._initArmsAndCollectors();
+    }
+
+    _resolveStatus(isPaused) {
+      if (isPaused) return CONFIG.CENTRIFUGE_STATUS.ARRESTED;
+      if (Math.abs(this.state.targetDrive) < 0.01) return CONFIG.CENTRIFUGE_STATUS.STANDBY;
+      if (Math.abs(this.state.targetDrive) > 1.5) return CONFIG.CENTRIFUGE_STATUS.OVERDRIVE;
+      return CONFIG.CENTRIFUGE_STATUS.ACTIVE;
+    }
+
+    _recomputeKinematics() {
+      const { x: cx, y: cy, armCount, primaryLength, epicycleLength, armPhaseOffsets } = this.config;
+
+      for (let i = 0; i < armCount; i++) {
+        const armOffset = armPhaseOffsets
+          ? armPhaseOffsets[i % armPhaseOffsets.length]
+          : (i / armCount) * Math.PI * 2;
+        const primaryAngle = this.state.hubAngle + armOffset;
+        const epiLocalAngle = this.state.epicycleAngles[i];
+        const worldEpiAngle = primaryAngle + epiLocalAngle;
+
+        const px = cx + Math.cos(primaryAngle) * primaryLength;
+        const py = cy + Math.sin(primaryAngle) * primaryLength;
+
+        const colX = px + Math.cos(worldEpiAngle) * epicycleLength;
+        const colY = py + Math.sin(worldEpiAngle) * epicycleLength;
+
+        this.state.armAngles[i] = primaryAngle;
+        this.state.pivotPositions[i].x = px;
+        this.state.pivotPositions[i].y = py;
+        this.state.pivotPositions[i].angle = primaryAngle;
+
+        const collector = this.state.collectorPositions[i];
+        collector.x = colX;
+        collector.y = colY;
+        collector.epicycleAngle = epiLocalAngle;
+        collector.worldAngle = worldEpiAngle;
+      }
+    }
+
+    update(dt, pointer, isPaused) {
+      this.state.status = this._resolveStatus(isPaused);
+
+      const effectiveTarget = isPaused ? 0 : this.state.targetDrive;
+      const blend = 1 - Math.exp(-CONFIG.DRIVE.SMOOTHING * dt);
+      this.state.currentDrive = MathUtils.lerp(this.state.currentDrive, effectiveTarget, blend);
+
+      const drive = this.state.currentDrive;
+      const hubSpeed = this.config.hubRotationSpeed * drive;
+      const epiSpeed = this.config.epicycleRotationSpeed * drive;
+
+      this.state.rotationSpeeds.hubEffective = hubSpeed;
+      this.state.rotationSpeeds.epicycleEffective = epiSpeed;
+
+      if (Math.abs(drive) > 0.0004) {
+        this.state.hubAngle += hubSpeed * dt;
+        for (let i = 0; i < this.config.armCount; i++) {
+          this.state.epicycleAngles[i] += epiSpeed * dt;
+          this.state.rotationSpeeds.arms[i].primarySpeed = hubSpeed;
+          this.state.rotationSpeeds.arms[i].epicycleSpeed = epiSpeed;
+        }
+      } else {
+        for (let i = 0; i < this.config.armCount; i++) {
+          this.state.rotationSpeeds.arms[i].primarySpeed = 0;
+          this.state.rotationSpeeds.arms[i].epicycleSpeed = 0;
+        }
+      }
+
+      this._recomputeKinematics();
+
+      this.hoveredCollector = null;
+      for (let i = 0; i < this.config.armCount; i++) {
+        const collector = this.state.collectorPositions[i];
+
+        // Record short motion trail when moving
+        if (Math.abs(drive) > 0.01) {
+          const trail = this.trails[i];
+          const last = trail[trail.length - 1];
+          if (!last || MathUtils.distanceSq(last.x, last.y, collector.x, collector.y) > 9) {
+            trail.push({ x: collector.x, y: collector.y });
+            if (trail.length > 26) trail.shift();
+          }
+        }
+
+        if (pointer.inside) {
+          const hitR = collector.radius + 8;
+          if (MathUtils.distanceSq(pointer.x, pointer.y, collector.x, collector.y) <= hitR * hitR) {
+            this.hoveredCollector = collector;
+          }
+        }
+      }
+    }
+
+    render(ctx) {
+      ctx.save();
+
+      this._drawEpicycleGuideRings(ctx);
+      this._drawCollectorTrails(ctx);
+      this._drawCentralRotorRing(ctx);
+
+      for (let i = 0; i < this.config.armCount; i++) {
+        this._drawPrimaryArm(ctx, i);
+      }
+
+      for (let i = 0; i < this.config.armCount; i++) {
+        this._drawEpicycleArmAndCounterweight(ctx, i);
+        this._drawPivotPoint(ctx, i);
+        this._drawCircularCollector(ctx, i);
+      }
+
+      ctx.restore();
+    }
+
+    renderTooltip(ctx) {
+      if (!this.hoveredCollector) return;
+      const col = this.hoveredCollector;
+      const boxW = 192;
+      const boxH = 56;
+      const bx = MathUtils.clamp(col.x + 22, 16, CONFIG.LOGICAL_WIDTH - boxW - 16);
+      const by = MathUtils.clamp(col.y - boxH - 14, 16, CONFIG.LOGICAL_HEIGHT - boxH - 16);
+
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 10, 22, 0.94)";
+      ctx.strokeStyle = CONFIG.PALETTE.brassBright;
+      ctx.lineWidth = 1.2;
+      MathUtils.roundedRectPath(ctx, bx, by, boxW, boxH, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      SymbolRenderer.drawPlanetarySymbol(
+        ctx,
+        col.symbol,
+        bx + 19,
+        by + 28,
+        16,
+        col.color,
+        1.4
+      );
+
+      ctx.fillStyle = CONFIG.PALETTE.brassHighlight;
+      ctx.font = '600 11.5px Georgia, "Times New Roman", serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(`COLLECTOR ${col.shortLabel} · ${this.state.status}`, bx + 36, by + 8);
+
+      const armDeg = (((this.state.armAngles[col.armIndex] * 180) / Math.PI) % 360 + 360) % 360;
+      const epiDeg = (((col.epicycleAngle * 180) / Math.PI) % 360 + 360) % 360;
+      ctx.fillStyle = CONFIG.PALETTE.textMuted;
+      ctx.font = '10.5px "Courier New", monospace';
+      ctx.fillText(`POS (${Math.round(col.x)}, ${Math.round(col.y)})`, bx + 36, by + 24);
+      ctx.fillText(`ARM ${armDeg.toFixed(0)}° · EPI ${epiDeg.toFixed(0)}°`, bx + 36, by + 38);
+      ctx.restore();
+    }
+
+    _drawCentralRotorRing(ctx) {
+      const { x: cx, y: cy, hubRadius } = this.config;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.state.hubAngle);
+
+      // Open brass rotor collar around central solar furnace
+      const ringGrad = ctx.createLinearGradient(-hubRadius, -hubRadius, hubRadius, hubRadius);
+      ringGrad.addColorStop(0, CONFIG.PALETTE.brassHighlight);
+      ringGrad.addColorStop(0.5, CONFIG.PALETTE.brassMid);
+      ringGrad.addColorStop(1, CONFIG.PALETTE.brassDark);
+
+      ctx.strokeStyle = ringGrad;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(0, 0, hubRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner and outer bevel rims on the rotor collar
+      ctx.strokeStyle = "rgba(250, 231, 172, 0.72)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, hubRadius + 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(36, 23, 5, 0.85)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, hubRadius - 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawEpicycleGuideRings(ctx) {
+      const { epicycleLength } = this.config;
+      ctx.save();
+      ctx.strokeStyle = "rgba(221, 180, 84, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]);
+
+      for (let i = 0; i < this.state.pivotPositions.length; i++) {
+        const pivot = this.state.pivotPositions[i];
+        ctx.beginPath();
+        ctx.arc(pivot.x, pivot.y, epicycleLength, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawCollectorTrails(ctx) {
+      for (let i = 0; i < this.trails.length; i++) {
+        const trail = this.trails[i];
+        if (trail.length < 2) continue;
+        const collector = this.state.collectorPositions[i];
+
+        ctx.save();
+        for (let j = 1; j < trail.length; j++) {
+          const alpha = (j / trail.length) * 0.36;
+          ctx.strokeStyle = collector.color;
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(trail[j - 1].x, trail[j - 1].y);
+          ctx.lineTo(trail[j].x, trail[j].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawPrimaryArm(ctx, armIndex) {
+      const { x: cx, y: cy, hubRadius, primaryLength } = this.config;
+      const angle = this.state.armAngles[armIndex];
+      const startR = hubRadius + 1;
+      const endR = primaryLength;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      // Tapered brass truss beam from rotor collar to pivot point
+      const halfRoot = 6.5;
+      const halfTip = 4.2;
+
+      const beamGrad = ctx.createLinearGradient(0, -halfRoot, 0, halfRoot);
+      beamGrad.addColorStop(0, CONFIG.PALETTE.brassHighlight);
+      beamGrad.addColorStop(0.45, CONFIG.PALETTE.brassBright);
+      beamGrad.addColorStop(1, CONFIG.PALETTE.brassShadow);
+
+      ctx.fillStyle = beamGrad;
+      ctx.strokeStyle = "rgba(36, 23, 5, 0.9)";
+      ctx.lineWidth = 1.1;
+
+      ctx.beginPath();
+      ctx.moveTo(startR, -halfRoot);
+      ctx.lineTo(endR, -halfTip);
+      ctx.lineTo(endR, halfTip);
+      ctx.lineTo(startR, halfRoot);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Engraved central slot along the primary arm
+      ctx.strokeStyle = "rgba(18, 12, 4, 0.78)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(startR + 14, 0);
+      ctx.lineTo(endR - 14, 0);
+      ctx.stroke();
+
+      // Root socket collar & rivets
+      SymbolRenderer.drawRivet(ctx, startR + 5, 0, 2.5);
+      SymbolRenderer.drawRivet(ctx, (startR + endR) * 0.5, 0, 1.8);
+
+      ctx.restore();
+    }
+
+    _drawEpicycleArmAndCounterweight(ctx, armIndex) {
+      const { epicycleLength, counterweightLength, collectorRadius } = this.config;
+      const pivot = this.state.pivotPositions[armIndex];
+      const collector = this.state.collectorPositions[armIndex];
+
+      ctx.save();
+      ctx.translate(pivot.x, pivot.y);
+      ctx.rotate(collector.worldAngle);
+
+      // Counterweight extension behind the pivot
+      const cwGrad = ctx.createLinearGradient(0, -3.5, 0, 3.5);
+      cwGrad.addColorStop(0, CONFIG.PALETTE.brassHighlight);
+      cwGrad.addColorStop(0.5, CONFIG.PALETTE.brassMid);
+      cwGrad.addColorStop(1, CONFIG.PALETTE.brassDark);
+
+      ctx.fillStyle = cwGrad;
+      ctx.strokeStyle = "rgba(36, 23, 5, 0.9)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-counterweightLength, -2.5);
+      ctx.lineTo(epicycleLength - collectorRadius + 2, -3.2);
+      ctx.lineTo(epicycleLength - collectorRadius + 2, 3.2);
+      ctx.lineTo(-counterweightLength, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Small spherical brass counterweight bob
+      ctx.fillStyle = cwGrad;
+      ctx.beginPath();
+      ctx.arc(-counterweightLength, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = CONFIG.PALETTE.brassHighlight;
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawPivotPoint(ctx, armIndex) {
+      const pivot = this.state.pivotPositions[armIndex];
+      const collector = this.state.collectorPositions[armIndex];
+
+      // Miniature brass gear spinning at the epicycle pivot
+      SymbolRenderer.drawBrassGear(ctx, {
+        x: pivot.x,
+        y: pivot.y,
+        outerR: 13.5,
+        innerR: 10.5,
+        hubR: 4.5,
+        teeth: 10,
+        spokes: 0,
+        angle: collector.worldAngle * 2.0,
+        alpha: 0.92,
+      });
+
+      // Raised brass pivot bearing cap & pin
+      ctx.save();
+      ctx.fillStyle = CONFIG.PALETTE.brassDark;
+      ctx.strokeStyle = CONFIG.PALETTE.brassHighlight;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(pivot.x, pivot.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      SymbolRenderer.drawRivet(ctx, pivot.x, pivot.y, 2.6);
+      ctx.restore();
+    }
+
+    _drawCircularCollector(ctx, armIndex) {
+      const collector = this.state.collectorPositions[armIndex];
+      const isHovered = this.hoveredCollector === collector;
+      const isOverdrive = this.state.status === CONFIG.CENTRIFUGE_STATUS.OVERDRIVE;
+      const r = collector.radius;
+
+      ctx.save();
+      ctx.translate(collector.x, collector.y);
+
+      // Soft ambient containment aura
+      const auraR = r * (isOverdrive || isHovered ? 2.1 : 1.7);
+      const auraGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, auraR);
+      auraGrad.addColorStop(0, collector.color);
+      auraGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.globalAlpha = isOverdrive || isHovered ? 0.38 : 0.22;
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Outer antique brass collector bezel
+      const rimGrad = ctx.createLinearGradient(-r, -r, r, r);
+      rimGrad.addColorStop(0, CONFIG.PALETTE.brassHighlight);
+      rimGrad.addColorStop(0.5, CONFIG.PALETTE.brassBright);
+      rimGrad.addColorStop(1, CONFIG.PALETTE.brassShadow);
+
+      ctx.fillStyle = "rgba(8, 12, 24, 0.92)";
+      ctx.strokeStyle = isHovered ? "#ffffff" : rimGrad;
+      ctx.lineWidth = isHovered ? 3.2 : 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner glowing containment core
+      const coreGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, 1, 0, 0, r - 3);
+      coreGrad.addColorStop(0, "#ffffff");
+      coreGrad.addColorStop(0.35, collector.color);
+      coreGrad.addColorStop(1, "rgba(8, 14, 28, 0.95)");
+
+      ctx.globalAlpha = this.state.status === CONFIG.CENTRIFUGE_STATUS.ARRESTED ? 0.45 : 0.85;
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Collector planetary/alchemical symbol etched inside lens
+      SymbolRenderer.drawPlanetarySymbol(
+        ctx,
+        collector.symbol,
+        0,
+        0,
+        r * 0.95,
+        "rgba(255, 250, 230, 0.88)",
+        1.2
+      );
+
+      // 4 miniature brass rivets on the collector bezel
+      for (let k = 0; k < 4; k++) {
+        const ra = collector.worldAngle + (k * Math.PI) / 2;
+        SymbolRenderer.drawRivet(ctx, Math.cos(ra) * r, Math.sin(ra) * r, 1.7);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  class CentrifugeSystem {
+    constructor(centrifugeSpecs = []) {
+      this.centrifuges = [];
+      for (let i = 0; i < centrifugeSpecs.length; i++) {
+        this.addCentrifuge(centrifugeSpecs[i]);
+      }
+    }
+
+    addCentrifuge(spec) {
+      const unit = new EpicycleCentrifuge(spec);
+      this.centrifuges.push(unit);
+      return unit;
+    }
+
+    getPrimary() {
+      return this.centrifuges[0] || null;
+    }
+
+    getById(id) {
+      return this.centrifuges.find((unit) => unit.state.id === id) || null;
+    }
+
+    adjustAllDrives(delta) {
+      for (let i = 0; i < this.centrifuges.length; i++) {
+        this.centrifuges[i].adjustDrive(delta);
+      }
+    }
+
+    resetAll() {
+      for (let i = 0; i < this.centrifuges.length; i++) {
+        this.centrifuges[i].reset();
+      }
+    }
+
+    hasHoveredCollector() {
+      return this.centrifuges.some((unit) => unit.hoveredCollector !== null);
+    }
+
+    update(dt, pointer, isPaused) {
+      for (let i = 0; i < this.centrifuges.length; i++) {
+        this.centrifuges[i].update(dt, pointer, isPaused);
+      }
+    }
+
+    render(ctx, suppressTooltips = false) {
+      for (let i = 0; i < this.centrifuges.length; i++) {
+        this.centrifuges[i].render(ctx);
+      }
+      if (!suppressTooltips) {
+        for (let i = 0; i < this.centrifuges.length; i++) {
+          this.centrifuges[i].renderTooltip(ctx);
+        }
+      }
+    }
+  }
+
+  /* ========================================================================
+     7. ANCIENT BRASS ORRERY MECHANISM & CELESTIAL BODIES
      ======================================================================== */
 
   class OrrerySystem {
@@ -733,7 +1345,7 @@
       this.targetDrive = CONFIG.DRIVE.DEFAULT_SPEED;
       this.currentDrive = CONFIG.DRIVE.DEFAULT_SPEED;
 
-      this.sunRadius = 28;
+      this.sunRadius = 26;
       this.outerChassisRadius = 320;
       this.hoveredBody = null;
 
@@ -818,7 +1430,7 @@
       }
     }
 
-    render(ctx) {
+    render(ctx, suppressTooltip = false) {
       ctx.save();
 
       this._drawFlankingGearTrains(ctx);
@@ -830,7 +1442,7 @@
       this._drawSun(ctx);
       this._drawBodies(ctx);
 
-      if (this.hoveredBody) {
+      if (this.hoveredBody && !suppressTooltip) {
         this._drawBodyTooltip(ctx, this.hoveredBody);
       }
 
@@ -1094,26 +1706,17 @@
         const dx = Math.cos(body.angle);
         const dy = Math.sin(body.angle);
 
-        // Main brass clockwork arm from central spindle to planet
+        // Delicate celestial guide line linking central spindle to each planet
         const armGrad = ctx.createLinearGradient(this.cx, this.cy, body.x, body.y);
-        armGrad.addColorStop(0, "rgba(221, 180, 84, 0.10)");
-        armGrad.addColorStop(0.55, "rgba(221, 180, 84, 0.28)");
-        armGrad.addColorStop(1, "rgba(250, 231, 172, 0.52)");
+        armGrad.addColorStop(0, "rgba(221, 180, 84, 0.04)");
+        armGrad.addColorStop(0.6, "rgba(221, 180, 84, 0.12)");
+        armGrad.addColorStop(1, "rgba(250, 231, 172, 0.24)");
 
         ctx.strokeStyle = armGrad;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(this.cx + dx * 34, this.cy + dy * 34);
+        ctx.moveTo(this.cx + dx * 42, this.cy + dy * 42);
         ctx.lineTo(body.x, body.y);
-        ctx.stroke();
-
-        // Short counterweight tail on opposite side of the spindle
-        const tailR = 26 + i * 5;
-        ctx.strokeStyle = "rgba(221, 180, 84, 0.22)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(this.cx - dx * 30, this.cy - dy * 30);
-        ctx.lineTo(this.cx - dx * tailR, this.cy - dy * tailR);
         ctx.stroke();
       }
     }
@@ -1332,18 +1935,18 @@
   }
 
   /* ========================================================================
-     7. HUD & BRASS FILIGREE RENDERER
+     8. HUD & BRASS FILIGREE RENDERER
      ======================================================================== */
 
   class HudRenderer {
-    render(ctx, gameState, orrery) {
+    render(ctx, gameState, orrery, centrifuges) {
       const w = CONFIG.LOGICAL_WIDTH;
       const h = CONFIG.LOGICAL_HEIGHT;
 
       ctx.save();
       this._drawCornerFiligree(ctx, w, h);
       this._drawTitlePlate(ctx);
-      this._drawTelemetryPlate(ctx, w, gameState, orrery);
+      this._drawTelemetryPlate(ctx, w, gameState, orrery, centrifuges);
       this._drawControlsHint(ctx, w, h, gameState);
       ctx.restore();
     }
@@ -1411,30 +2014,44 @@
       ctx.fillText("ASTRONOMICAL MECHANISM", 70, 54);
     }
 
-    _drawTelemetryPlate(ctx, w, gameState, orrery) {
+    _drawTelemetryPlate(ctx, w, gameState, orrery, centrifuges) {
       // Positioned cleanly in top-right corner away from central orrery & right gears
-      const boxW = 248;
+      const boxW = 266;
       const boxX = w - boxW - 32;
+      const primary = centrifuges.getPrimary();
+      const statusText = primary ? primary.state.status : gameState;
+      const collectorCount = centrifuges.centrifuges.reduce(
+        (sum, unit) => sum + unit.state.collectorPositions.length,
+        0
+      );
 
       ctx.fillStyle = "rgba(7, 11, 24, 0.72)";
       ctx.strokeStyle = "rgba(221, 180, 84, 0.34)";
       ctx.lineWidth = 1;
-      MathUtils.roundedRectPath(ctx, boxX, 24, boxW, 52, 4);
+      MathUtils.roundedRectPath(ctx, boxX, 24, boxW, 56, 4);
       ctx.fill();
       ctx.stroke();
 
       ctx.textAlign = "right";
       ctx.textBaseline = "top";
 
-      const isPaused = gameState === CONFIG.GAME_STATES.PAUSED;
-      const statusText = isPaused ? "ARRESTED" : "IN MOTION";
-      ctx.fillStyle = isPaused ? "#f08c6c" : CONFIG.PALETTE.brassHighlight;
+      const isArrested = statusText === CONFIG.CENTRIFUGE_STATUS.ARRESTED;
+      const isOverdrive = statusText === CONFIG.CENTRIFUGE_STATUS.OVERDRIVE;
+      ctx.fillStyle = isArrested
+        ? "#f08c6c"
+        : isOverdrive
+        ? "#5ce1e6"
+        : CONFIG.PALETTE.brassHighlight;
       ctx.font = '600 12px "Courier New", monospace';
       ctx.fillText(`DRIVE ${orrery.targetDrive.toFixed(2)}x · ${statusText}`, w - 46, 33);
 
       ctx.fillStyle = CONFIG.PALETTE.textMuted;
-      ctx.font = '11px "Courier New", monospace';
-      ctx.fillText(`EPOCH ${orrery.epochSeconds.toFixed(1)}s`, w - 46, 52);
+      ctx.font = '10.5px "Courier New", monospace';
+      ctx.fillText(
+        `UNITS ${centrifuges.centrifuges.length} · COLLECTORS ${collectorCount} · ${orrery.epochSeconds.toFixed(1)}s`,
+        w - 46,
+        54
+      );
     }
 
     _drawControlsHint(ctx, w, h, gameState) {
@@ -1454,7 +2071,7 @@
   }
 
   /* ========================================================================
-     8. GAME ENGINE & LIFECYCLE
+     9. GAME ENGINE & LIFECYCLE
      ======================================================================== */
 
   class Game {
@@ -1470,10 +2087,18 @@
       this.input = new InputManager(canvas);
       this.backdrop = new AstronomicalBackdrop(CONFIG.LOGICAL_WIDTH, CONFIG.LOGICAL_HEIGHT);
       this.orrery = new OrrerySystem(CONFIG.LOGICAL_WIDTH * 0.5, CONFIG.LOGICAL_HEIGHT * 0.5);
+      this.centrifuges = new CentrifugeSystem(CONFIG.CENTRIFUGES);
       this.hud = new HudRenderer();
 
       this._resizeHandler = () => this.resizeCanvas();
       this._loop = (timestamp) => this.frame(timestamp);
+    }
+
+    /**
+     * Modular extension hook for adding additional epicycle centrifuges at runtime.
+     */
+    addCentrifuge(config) {
+      return this.centrifuges.addCentrifuge(config);
     }
 
     init() {
@@ -1526,41 +2151,46 @@
 
       if (this.input.wasKeyPressed("ArrowUp") || this.input.wasKeyPressed("KeyW")) {
         this.orrery.adjustDrive(CONFIG.DRIVE.STEP);
+        this.centrifuges.adjustAllDrives(CONFIG.DRIVE.STEP);
       }
 
       if (this.input.wasKeyPressed("ArrowDown") || this.input.wasKeyPressed("KeyS")) {
         this.orrery.adjustDrive(-CONFIG.DRIVE.STEP);
+        this.centrifuges.adjustAllDrives(-CONFIG.DRIVE.STEP);
       }
 
       if (this.input.pointer.wheelDelta !== 0) {
-        this.orrery.adjustDrive(-this.input.pointer.wheelDelta * CONFIG.DRIVE.STEP);
+        const delta = -this.input.pointer.wheelDelta * CONFIG.DRIVE.STEP;
+        this.orrery.adjustDrive(delta);
+        this.centrifuges.adjustAllDrives(delta);
       }
 
       if (this.input.wasKeyPressed("KeyR")) {
         this.orrery.reset();
+        this.centrifuges.resetAll();
         this.state = CONFIG.GAME_STATES.RUNNING;
       }
     }
 
     update(dt) {
+      const isPaused = this.state === CONFIG.GAME_STATES.PAUSED;
       this.handleInput();
       this.backdrop.update(dt);
-      this.orrery.update(
-        dt,
-        this.input.pointer,
-        this.state === CONFIG.GAME_STATES.PAUSED
-      );
+      this.orrery.update(dt, this.input.pointer, isPaused);
+      this.centrifuges.update(dt, this.input.pointer, isPaused);
       this.input.endFrame();
     }
 
     render() {
       const scaleX = this.canvas.width / CONFIG.LOGICAL_WIDTH;
       const scaleY = this.canvas.height / CONFIG.LOGICAL_HEIGHT;
+      const collectorHovered = this.centrifuges.hasHoveredCollector();
 
       this.ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
       this.backdrop.render(this.ctx);
-      this.orrery.render(this.ctx);
-      this.hud.render(this.ctx, this.state, this.orrery);
+      this.orrery.render(this.ctx, collectorHovered);
+      this.centrifuges.render(this.ctx);
+      this.hud.render(this.ctx, this.state, this.orrery, this.centrifuges);
     }
 
     frame(timestamp) {
