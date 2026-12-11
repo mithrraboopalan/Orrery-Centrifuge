@@ -245,13 +245,16 @@
       const aby = by - ay;
       const lenSq = abx * abx + aby * aby;
       if (lenSq < 1e-6) {
-        return { x: ax, y: ay, t: 0 };
+        return { x: ax, y: ay, t: 0, abx, aby, lenSq };
       }
       const t = MathUtils.clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
       return {
         x: ax + abx * t,
         y: ay + aby * t,
         t,
+        abx,
+        aby,
+        lenSq,
       };
     },
 
@@ -268,6 +271,89 @@
       ctx.lineTo(x, y + r);
       ctx.quadraticCurveTo(x, y, x + r, y);
       ctx.closePath();
+    },
+
+    normalizeAngleDiff(a, b) {
+      let diff = (a - b) % (Math.PI * 2);
+      if (diff > Math.PI) diff -= Math.PI * 2;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      return diff;
+    },
+  };
+
+  /* ========================================================================
+     2B. 2D SPRITE COLLISION PRIMITIVES (CIRCLE-CIRCLE & LINE-CIRCLE)
+     ======================================================================== */
+
+  const Collision2D = {
+    /**
+     * Circle-circle collision test with fast squared-distance early reject.
+     * Normal (nx, ny) points from circle 2 toward circle 1.
+     */
+    circleCircle(x1, y1, r1, x2, y2, r2) {
+      const dx = x1 - x2;
+      const dy = y1 - y2;
+      const minDist = r1 + r2;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq >= minDist * minDist) {
+        return null;
+      }
+
+      const dist = Math.sqrt(distSq);
+      let nx = 1;
+      let ny = 0;
+      if (dist > 1e-5) {
+        nx = dx / dist;
+        ny = dy / dist;
+      }
+
+      return {
+        nx,
+        ny,
+        dist,
+        overlap: minDist - dist,
+      };
+    },
+
+    /**
+     * Line-segment (capsule) vs circle collision with optional tapered half-width.
+     * Normal (nx, ny) points from the line segment toward the circle center.
+     */
+    lineCircle(ax, ay, bx, by, halfWidthStart, halfWidthEnd, cx, cy, cr) {
+      const seg = MathUtils.closestPointOnSegment(cx, cy, ax, ay, bx, by);
+      const halfWidth = MathUtils.lerp(halfWidthStart, halfWidthEnd, seg.t);
+      const minDist = halfWidth + cr;
+
+      const dx = cx - seg.x;
+      const dy = cy - seg.y;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq >= minDist * minDist) {
+        return null;
+      }
+
+      const dist = Math.sqrt(distSq);
+      let nx = 0;
+      let ny = 0;
+      if (dist > 1e-5) {
+        nx = dx / dist;
+        ny = dy / dist;
+      } else {
+        const segLen = Math.sqrt(seg.lenSq) || 1;
+        nx = -seg.aby / segLen;
+        ny = seg.abx / segLen;
+      }
+
+      return {
+        closestX: seg.x,
+        closestY: seg.y,
+        t: seg.t,
+        nx,
+        ny,
+        dist,
+        overlap: minDist - dist,
+      };
     },
   };
 
@@ -909,19 +995,40 @@
           primarySpeed: this.config.hubRotationSpeed,
           epicycleSpeed: this.config.epicycleRotationSpeed,
         });
-        this.state.pivotPositions.push({ armIndex: i, x: 0, y: 0, angle: 0 });
+        this.state.pivotPositions.push({
+          armIndex: i,
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          radius: 13.5,
+          angle: 0,
+          armStartX: 0,
+          armStartY: 0,
+        });
         this.state.collectorPositions.push({
           id: `${this.config.id}-C${i + 1}`,
           shortLabel: `C${i + 1}`,
           armIndex: i,
           x: 0,
           y: 0,
+          vx: 0,
+          vy: 0,
           radius: this.config.collectorRadius,
+          cwX: 0,
+          cwY: 0,
+          cwVx: 0,
+          cwVy: 0,
+          cwRadius: 4.5,
+          epiTipX: 0,
+          epiTipY: 0,
           epicycleAngle: epiOffset,
           worldAngle: 0,
           color: this.config.collectorColors[i % this.config.collectorColors.length],
           symbol: this.config.collectorSymbols[i % this.config.collectorSymbols.length],
           capturePulse: 0,
+          bumpPulse: 0,
+          captureCooldown: 0,
         });
         this.trails.push([]);
       }
@@ -945,6 +1052,14 @@
       const collector = this.state.collectorPositions[armIndex];
       if (collector) {
         collector.capturePulse = 1.0;
+        collector.captureCooldown = 0.2;
+      }
+    }
+
+    triggerBumpPulse(armIndex) {
+      const collector = this.state.collectorPositions[armIndex];
+      if (collector) {
+        collector.bumpPulse = 1.0;
       }
     }
 
@@ -963,7 +1078,19 @@
     }
 
     _recomputeKinematics() {
-      const { x: cx, y: cy, armCount, primaryLength, epicycleLength, armPhaseOffsets } = this.config;
+      const {
+        x: cx,
+        y: cy,
+        hubRadius,
+        armCount,
+        primaryLength,
+        epicycleLength,
+        counterweightLength,
+        collectorRadius,
+        armPhaseOffsets,
+      } = this.config;
+      const hubOmega = this.state.rotationSpeeds.hubEffective;
+      const epiWorldOmega = hubOmega + this.state.rotationSpeeds.epicycleEffective;
 
       for (let i = 0; i < armCount; i++) {
         const armOffset = armPhaseOffsets
@@ -973,20 +1100,42 @@
         const epiLocalAngle = this.state.epicycleAngles[i];
         const worldEpiAngle = primaryAngle + epiLocalAngle;
 
-        const px = cx + Math.cos(primaryAngle) * primaryLength;
-        const py = cy + Math.sin(primaryAngle) * primaryLength;
+        const cosP = Math.cos(primaryAngle);
+        const sinP = Math.sin(primaryAngle);
+        const cosE = Math.cos(worldEpiAngle);
+        const sinE = Math.sin(worldEpiAngle);
 
-        const colX = px + Math.cos(worldEpiAngle) * epicycleLength;
-        const colY = py + Math.sin(worldEpiAngle) * epicycleLength;
+        const px = cx + cosP * primaryLength;
+        const py = cy + sinP * primaryLength;
+        const pivotVx = -hubOmega * (py - cy);
+        const pivotVy = hubOmega * (px - cx);
+
+        const colX = px + cosE * epicycleLength;
+        const colY = py + sinE * epicycleLength;
+        const cwX = px - cosE * counterweightLength;
+        const cwY = py - sinE * counterweightLength;
 
         this.state.armAngles[i] = primaryAngle;
-        this.state.pivotPositions[i].x = px;
-        this.state.pivotPositions[i].y = py;
-        this.state.pivotPositions[i].angle = primaryAngle;
+        const pivot = this.state.pivotPositions[i];
+        pivot.x = px;
+        pivot.y = py;
+        pivot.vx = pivotVx;
+        pivot.vy = pivotVy;
+        pivot.angle = primaryAngle;
+        pivot.armStartX = cx + cosP * (hubRadius + 1);
+        pivot.armStartY = cy + sinP * (hubRadius + 1);
 
         const collector = this.state.collectorPositions[i];
         collector.x = colX;
         collector.y = colY;
+        collector.vx = pivotVx - epiWorldOmega * (colY - py);
+        collector.vy = pivotVy + epiWorldOmega * (colX - px);
+        collector.cwX = cwX;
+        collector.cwY = cwY;
+        collector.cwVx = pivotVx - epiWorldOmega * (cwY - py);
+        collector.cwVy = pivotVy + epiWorldOmega * (cwX - px);
+        collector.epiTipX = px + cosE * Math.max(4, epicycleLength - collectorRadius + 2);
+        collector.epiTipY = py + sinE * Math.max(4, epicycleLength - collectorRadius + 2);
         collector.epicycleAngle = epiLocalAngle;
         collector.worldAngle = worldEpiAngle;
       }
@@ -1027,6 +1176,12 @@
         const collector = this.state.collectorPositions[i];
         if (collector.capturePulse > 0) {
           collector.capturePulse = Math.max(0, collector.capturePulse - dt * 2.8);
+        }
+        if (collector.bumpPulse > 0) {
+          collector.bumpPulse = Math.max(0, collector.bumpPulse - dt * 4.2);
+        }
+        if (collector.captureCooldown > 0 && !isPaused) {
+          collector.captureCooldown = Math.max(0, collector.captureCooldown - dt);
         }
 
         // Record short motion trail when moving
@@ -1337,8 +1492,8 @@
       rimGrad.addColorStop(1, CONFIG.PALETTE.brassShadow);
 
       ctx.fillStyle = "rgba(8, 12, 24, 0.92)";
-      ctx.strokeStyle = isHovered ? "#ffffff" : rimGrad;
-      ctx.lineWidth = isHovered ? 3.2 : 2.8;
+      ctx.strokeStyle = isHovered || collector.bumpPulse > 0.1 ? "#ffffff" : rimGrad;
+      ctx.lineWidth = isHovered ? 3.2 : 2.8 + collector.bumpPulse * 1.1;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
@@ -1442,6 +1597,7 @@
     constructor(centrifugeSystem) {
       this.centrifugeSystem = centrifugeSystem;
       this.particles = [];
+      this.sparks = [];
       this.hoveredParticle = null;
       this.nextId = 1;
       this.collectedTotals = {
@@ -1517,6 +1673,7 @@
       this.collectedTotals.copper = 0;
       this.collectedTotals.iron = 0;
       this.collectedTotals.gold = 0;
+      this.sparks = [];
       this.hoveredParticle = null;
       this._seedInitialParticles();
     }
@@ -1570,52 +1727,241 @@
       particle.flashTimer = 0.25;
     }
 
-    _resolveArmCollision(particle, ax, ay, bx, by, armHalfWidth, axVel, ayVel, omega) {
-      const closest = MathUtils.closestPointOnSegment(
-        particle.position.x,
-        particle.position.y,
-        ax,
-        ay,
-        bx,
-        by
-      );
-
-      let dx = particle.position.x - closest.x;
-      let dy = particle.position.y - closest.y;
-      let dist = Math.hypot(dx, dy);
-      const minDist = armHalfWidth + particle.radius;
-
-      if (dist >= minDist) return;
-
-      let nx = 0;
-      let ny = 0;
-      if (dist > 1e-4) {
-        nx = dx / dist;
-        ny = dy / dist;
-      } else {
-        const segLen = Math.hypot(bx - ax, by - ay) || 1;
-        nx = -(by - ay) / segLen;
-        ny = (bx - ax) / segLen;
+    _emitSpark(x, y, color = CONFIG.PALETTE.brassHighlight) {
+      if (this.sparks.length >= 24) {
+        this.sparks.shift();
       }
+      this.sparks.push({
+        x,
+        y,
+        color,
+        life: 1.0,
+      });
+    }
 
-      // Separate particle cleanly from the rotating arm beam
-      particle.position.x = closest.x + nx * minDist;
-      particle.position.y = closest.y + ny * minDist;
+    _applySolidImpulse(particle, hit, contactX, contactY, surfVx, surfVy, restitution) {
+      particle.position.x += hit.nx * hit.overlap;
+      particle.position.y += hit.ny * hit.overlap;
 
-      // Rigid-body surface velocity of the arm at the contact point
-      const armVx = axVel - omega * (closest.y - ay);
-      const armVy = ayVel + omega * (closest.x - ax);
-
-      const relVx = particle.velocity.vx - armVx;
-      const relVy = particle.velocity.vy - armVy;
-      const relVn = relVx * nx + relVy * ny;
+      const relVx = particle.velocity.vx - surfVx;
+      const relVy = particle.velocity.vy - surfVy;
+      const relVn = relVx * hit.nx + relVy * hit.ny;
 
       if (relVn < 0) {
-        const impulse = -(1 + CONFIG.ORE_SIMULATION.ARM_RESTITUTION) * relVn;
-        particle.velocity.vx += impulse * nx + (armVx - particle.velocity.vx) * 0.14;
-        particle.velocity.vy += impulse * ny + (armVy - particle.velocity.vy) * 0.14;
-        particle.spinSpeed += (Math.random() - 0.5) * 4.5;
-        particle.flashTimer = 0.16;
+        const impulse = -(1 + restitution) * relVn;
+        particle.velocity.vx += impulse * hit.nx + (surfVx - particle.velocity.vx) * 0.14;
+        particle.velocity.vy += impulse * hit.ny + (surfVy - particle.velocity.vy) * 0.14;
+        particle.spinSpeed += (Math.random() - 0.5) * 4.0;
+        particle.flashTimer = 0.15;
+
+        if (-relVn > 42) {
+          this._emitSpark(contactX, contactY, CONFIG.PALETTE.brassHighlight);
+        }
+        return true;
+      }
+      return false;
+    }
+
+    _resolveCentrifugeStructures(particle, cent, isPaused) {
+      const cx = cent.config.x;
+      const cy = cent.config.y;
+      const hubOmega = cent.state.rotationSpeeds.hubEffective;
+      const epiWorldOmega = hubOmega + cent.state.rotationSpeeds.epicycleEffective;
+
+      for (let a = 0; a < cent.config.armCount; a++) {
+        const pivot = cent.state.pivotPositions[a];
+        const col = cent.state.collectorPositions[a];
+
+        // 1. Line-Circle: Primary tapered brass arm beam
+        const armHit = Collision2D.lineCircle(
+          pivot.armStartX,
+          pivot.armStartY,
+          pivot.x,
+          pivot.y,
+          6.5,
+          4.2,
+          particle.position.x,
+          particle.position.y,
+          particle.radius
+        );
+        if (armHit) {
+          const armVx = -hubOmega * (armHit.closestY - cy);
+          const armVy = hubOmega * (armHit.closestX - cx);
+          this._applySolidImpulse(
+            particle,
+            armHit,
+            armHit.closestX,
+            armHit.closestY,
+            armVx,
+            armVy,
+            CONFIG.ORE_SIMULATION.ARM_RESTITUTION
+          );
+        }
+
+        // 2. Line-Circle: Secondary epicycle arm + counterweight shaft
+        const epiHit = Collision2D.lineCircle(
+          col.cwX,
+          col.cwY,
+          col.epiTipX,
+          col.epiTipY,
+          2.6,
+          3.2,
+          particle.position.x,
+          particle.position.y,
+          particle.radius
+        );
+        if (epiHit) {
+          const epiVx = pivot.vx - epiWorldOmega * (epiHit.closestY - pivot.y);
+          const epiVy = pivot.vy + epiWorldOmega * (epiHit.closestX - pivot.x);
+          this._applySolidImpulse(
+            particle,
+            epiHit,
+            epiHit.closestX,
+            epiHit.closestY,
+            epiVx,
+            epiVy,
+            CONFIG.ORE_SIMULATION.ARM_RESTITUTION
+          );
+        }
+
+        // 3. Circle-Circle: Spinning brass pivot bearing gear
+        const pivotHit = Collision2D.circleCircle(
+          particle.position.x,
+          particle.position.y,
+          particle.radius,
+          pivot.x,
+          pivot.y,
+          pivot.radius
+        );
+        if (pivotHit) {
+          const gearRimSpeed = epiWorldOmega * 2.0 * pivot.radius * 0.25;
+          const surfVx = pivot.vx - pivotHit.ny * gearRimSpeed;
+          const surfVy = pivot.vy + pivotHit.nx * gearRimSpeed;
+          this._applySolidImpulse(
+            particle,
+            pivotHit,
+            pivot.x + pivotHit.nx * pivot.radius,
+            pivot.y + pivotHit.ny * pivot.radius,
+            surfVx,
+            surfVy,
+            CONFIG.ORE_SIMULATION.ARM_RESTITUTION
+          );
+        }
+
+        // 4. Circle-Circle: Spherical brass counterweight bob
+        const cwHit = Collision2D.circleCircle(
+          particle.position.x,
+          particle.position.y,
+          particle.radius,
+          col.cwX,
+          col.cwY,
+          col.cwRadius
+        );
+        if (cwHit) {
+          this._applySolidImpulse(
+            particle,
+            cwHit,
+            col.cwX + cwHit.nx * col.cwRadius,
+            col.cwY + cwHit.ny * col.cwRadius,
+            col.cwVx,
+            col.cwVy,
+            CONFIG.ORE_SIMULATION.ARM_RESTITUTION
+          );
+        }
+
+        // 5. Circle-Circle: Circular collector ring (enter aperture or bounce off solid bezel)
+        const collectorOuterR = col.radius + 1.5;
+        const colHit = Collision2D.circleCircle(
+          particle.position.x,
+          particle.position.y,
+          particle.radius,
+          col.x,
+          col.y,
+          collectorOuterR
+        );
+        if (colHit) {
+          const contactAngle = Math.atan2(colHit.ny, colHit.nx);
+          const rearYokeAngle = col.worldAngle + Math.PI;
+          const hitRearYoke =
+            Math.abs(MathUtils.normalizeAngleDiff(contactAngle, rearYokeAngle)) < 0.55;
+          const canCapture =
+            !isPaused &&
+            Math.abs(cent.state.currentDrive) > 0.05 &&
+            col.captureCooldown <= 0 &&
+            !hitRearYoke;
+
+          if (canCapture) {
+            particle.collectionStatus = CONFIG.ORE_COLLECTION_STATUS.COLLECTING;
+            particle.collectedBy = col.id;
+            particle.targetCentrifuge = cent;
+            particle.targetCollector = col;
+            particle.collectProgress = 0;
+            col.captureCooldown = 0.22;
+            return;
+          }
+
+          // Bounce off solid brass collector bezel / rear arm yoke
+          const bounced = this._applySolidImpulse(
+            particle,
+            colHit,
+            col.x + colHit.nx * collectorOuterR,
+            col.y + colHit.ny * collectorOuterR,
+            col.vx,
+            col.vy,
+            CONFIG.ORE_SIMULATION.ARM_RESTITUTION
+          );
+          if (bounced) {
+            cent.triggerBumpPulse(a);
+          }
+        }
+      }
+    }
+
+    _resolveParticleCollisions() {
+      const count = this.particles.length;
+      for (let i = 0; i < count; i++) {
+        const a = this.particles[i];
+        if (a.collectionStatus !== CONFIG.ORE_COLLECTION_STATUS.ORBITING) continue;
+
+        for (let j = i + 1; j < count; j++) {
+          const b = this.particles[j];
+          if (b.collectionStatus !== CONFIG.ORE_COLLECTION_STATUS.ORBITING) continue;
+
+          const hit = Collision2D.circleCircle(
+            a.position.x,
+            a.position.y,
+            a.radius,
+            b.position.x,
+            b.position.y,
+            b.radius
+          );
+          if (!hit) continue;
+
+          const invMa = 1 / a.mass;
+          const invMb = 1 / b.mass;
+          const totalInvM = invMa + invMb;
+
+          // Positional separation weighted by inverse mass
+          const sepA = hit.overlap * (invMa / totalInvM);
+          const sepB = hit.overlap * (invMb / totalInvM);
+          a.position.x += hit.nx * sepA;
+          a.position.y += hit.ny * sepA;
+          b.position.x -= hit.nx * sepB;
+          b.position.y -= hit.ny * sepB;
+
+          const relVx = a.velocity.vx - b.velocity.vx;
+          const relVy = a.velocity.vy - b.velocity.vy;
+          const relVn = relVx * hit.nx + relVy * hit.ny;
+
+          if (relVn < 0) {
+            const restitution = 0.84;
+            const jImpulse = (-(1 + restitution) * relVn) / totalInvM;
+            a.velocity.vx += jImpulse * invMa * hit.nx;
+            a.velocity.vy += jImpulse * invMa * hit.ny;
+            b.velocity.vx -= jImpulse * invMb * hit.nx;
+            b.velocity.vy -= jImpulse * invMb * hit.ny;
+          }
+        }
       }
     }
 
@@ -1671,6 +2017,14 @@
       const primary = this.centrifugeSystem.getPrimary();
       this.hoveredParticle = null;
 
+      // Decay collision impact sparks
+      for (let i = this.sparks.length - 1; i >= 0; i--) {
+        this.sparks[i].life -= dt * 4.5;
+        if (this.sparks[i].life <= 0) {
+          this.sparks.splice(i, 1);
+        }
+      }
+
       for (let i = 0; i < this.particles.length; i++) {
         const p = this.particles[i];
         if (p.flashTimer > 0) {
@@ -1716,7 +2070,7 @@
           continue;
         }
 
-        // 3. Active orbiting physics driven by centrifuge swirl, arms & circular walls
+        // 3. Active orbiting forces driven by centrifuge swirl
         if (primary) {
           const cx = primary.config.x;
           const cy = primary.config.y;
@@ -1729,7 +2083,6 @@
           const tx = -ry;
           const ty = rx;
 
-          // Centrifugal outward drift + rotational swirl around the chamber
           if (Math.abs(drive) > 0.005) {
             const swirlForce = (CONFIG.ORE_SIMULATION.SWIRL_ACCEL * drive) / p.mass;
             const centrifugalForce = drive * drive * p.mass * 9.5;
@@ -1760,67 +2113,32 @@
           p.rotation += p.spinSpeed * dt;
         }
 
-        // Respond to every centrifuge's rotating arms, circular boundaries & collectors
+        // 4. Sprite collisions with rotating arms, pivot gears, counterweights, collectors & walls
         for (let c = 0; c < centrifuges.length; c++) {
           const cent = centrifuges[c];
-          const cx = cent.config.x;
-          const cy = cent.config.y;
-          const hubOmega = cent.state.rotationSpeeds.hubEffective;
-          const epiWorldOmega = hubOmega + cent.state.rotationSpeeds.epicycleEffective;
-
-          for (let a = 0; a < cent.config.armCount; a++) {
-            const pivot = cent.state.pivotPositions[a];
-            const col = cent.state.collectorPositions[a];
-
-            // Primary brass arm segment
-            this._resolveArmCollision(p, cx, cy, pivot.x, pivot.y, 5.5, 0, 0, hubOmega);
-
-            // Pivot linear velocity for exact epicycle arm contact physics
-            const pivotVx = -hubOmega * (pivot.y - cy);
-            const pivotVy = hubOmega * (pivot.x - cx);
-
-            // Secondary epicycle arm segment
-            this._resolveArmCollision(
-              p,
-              pivot.x,
-              pivot.y,
-              col.x,
-              col.y,
-              3.5,
-              pivotVx,
-              pivotVy,
-              epiWorldOmega
-            );
-          }
-
+          this._resolveCentrifugeStructures(p, cent, isPaused);
+          if (p.collectionStatus !== CONFIG.ORE_COLLECTION_STATUS.ORBITING) break;
           this._resolveCircularBoundaries(p, cent);
+        }
+      }
 
-          // Check circular collector capture
-          if (!isPaused && Math.abs(cent.state.currentDrive) > 0.05) {
-            for (let a = 0; a < cent.state.collectorPositions.length; a++) {
-              const col = cent.state.collectorPositions[a];
-              const captureR = col.radius + p.radius + 1;
-              if (
-                MathUtils.distanceSq(p.position.x, p.position.y, col.x, col.y) <=
-                captureR * captureR
-              ) {
-                p.collectionStatus = CONFIG.ORE_COLLECTION_STATUS.COLLECTING;
-                p.collectedBy = col.id;
-                p.targetCentrifuge = cent;
-                p.targetCollector = col;
-                p.collectProgress = 0;
-                break;
-              }
-            }
-          }
+      // 5. Particle-particle circle collisions & final boundary clamp for stability
+      this._resolveParticleCollisions();
+
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        if (p.collectionStatus !== CONFIG.ORE_COLLECTION_STATUS.ORBITING) continue;
+
+        for (let c = 0; c < centrifuges.length; c++) {
+          this._resolveCircularBoundaries(p, centrifuges[c]);
         }
 
-        if (
-          pointer.inside &&
-          p.collectionStatus === CONFIG.ORE_COLLECTION_STATUS.ORBITING
-        ) {
+        if (pointer.inside) {
           const hitR = p.radius + 7;
-          if (MathUtils.distanceSq(pointer.x, pointer.y, p.position.x, p.position.y) <= hitR * hitR) {
+          if (
+            MathUtils.distanceSq(pointer.x, pointer.y, p.position.x, p.position.y) <=
+            hitR * hitR
+          ) {
             this.hoveredParticle = p;
           }
         }
@@ -1837,6 +2155,16 @@
         if (p.collectionStatus === CONFIG.ORE_COLLECTION_STATUS.COLLECTED) continue;
         this._drawOreParticle(ctx, p);
       }
+
+      for (let i = 0; i < this.sparks.length; i++) {
+        const s = this.sparks[i];
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = Math.max(0, s.life * 0.8);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 1.2 + s.life * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
 
       ctx.restore();
     }
@@ -2883,8 +3211,15 @@
       this.handleInput();
       this.backdrop.update(dt);
       this.orrery.update(dt, this.input.pointer, isPaused);
-      this.centrifuges.update(dt, this.input.pointer, isPaused);
-      this.ores.update(dt, this.input.pointer, isPaused);
+
+      // Substep centrifuge kinematics & collision solver to prevent arm tunneling
+      const substeps = 2;
+      const subDt = dt / substeps;
+      for (let s = 0; s < substeps; s++) {
+        this.centrifuges.update(subDt, this.input.pointer, isPaused);
+        this.ores.update(subDt, this.input.pointer, isPaused);
+      }
+
       this.input.endFrame();
     }
 
