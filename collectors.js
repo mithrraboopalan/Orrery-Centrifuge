@@ -21,7 +21,8 @@
     const flash = { Cu: 0, Fe: 0, Au: 0 };
     let rejected = 0, ringR = typeof CFG.ringRadius === 'number' ? CFG.ringRadius : null;
     let elapsed = 0, maxR = 0, debug = false, logged = false;
-    const fx = [];                       // visual effects
+    const fx = [];
+    window.collectorStats = { counts, get rejected() { return rejected; } };                   // visual effects
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
     function toKind(v) {
