@@ -1,4 +1,4 @@
-// Retrograde planetary arms: each arm has its own speed, reversal interval,
+/// Retrograde planetary arms: each arm has its own speed, reversal interval,
 // smooth slow-down -> stop -> reverse, and a direction indicator HUD.
 class RetrogradeArm {
     constructor({ name, baseSpeed = 0.6, interval = 10, retrograde = true, startDir = 1, accel = null }) {
@@ -148,3 +148,44 @@ window.retro = new RetrogradeSystem([
 window.addEventListener('keydown', e => {
     if (e.key === 'g' || e.key === 'G') window.retro.forceReverse();
 });
+// ---- Connect retrograde system to the game's centrifuge arms ----
+(function () {
+    const ANGLE_KEYS = ['angle', 'rotation', 'theta', 'phase', 'armAngle', 'currentAngle'];
+    const SPEED_KEYS = ['angularVelocity', 'omega', 'rotationSpeed', 'spinSpeed', 'angularSpeed', 'speed'];
+    const pick = (o, keys) => keys.find(k => typeof o[k] === 'number');
+    const seen = new Set();
+    let last = performance.now();
+
+    (function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        const list = window.centSys && window.centSys.centrifuges;
+        if (list && window.retro) {
+            list.forEach((c, i) => {
+                const arm = window.retro.arms[i];
+                if (!arm) return;
+                const sk = pick(c, SPEED_KEYS);
+                const ak = pick(c, ANGLE_KEYS);
+
+                // First time: keep the game's own speed as this arm's base speed
+                if (!seen.has(c)) {
+                    seen.add(c);
+                    console.log('retro arm', i, 'speed key:', sk, 'angle key:', ak, Object.keys(c));
+                    if (sk && Math.abs(c[sk]) > 0) {
+                        arm.baseSpeed = Math.abs(c[sk]);
+                        arm.accel = arm.baseSpeed / 1.5;
+                        arm.omega = arm.baseSpeed * arm.dir;
+                    }
+                }
+
+                window.retro.step(i, dt);
+                if (sk) {
+                    c[sk] = window.retro.omega(i);        // game's own update turns the arm
+                } else if (ak) {
+                    c[ak] = window.retro.angle(i);        // fallback: set the angle directly
+                }
+            });
+        }
+        requestAnimationFrame(loop);
+    })(last);
+})();

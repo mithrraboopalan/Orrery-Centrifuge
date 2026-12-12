@@ -3068,8 +3068,8 @@
       ctx.fillStyle = isArrested
         ? "#f08c6c"
         : isOverdrive
-        ? "#5ce1e6"
-        : CONFIG.PALETTE.brassHighlight;
+          ? "#5ce1e6"
+          : CONFIG.PALETTE.brassHighlight;
       ctx.font = '600 12px "Courier New", monospace';
       ctx.fillText(`DRIVE ${orrery.targetDrive.toFixed(2)}x · ${statusText}`, w - 46, 33);
 
@@ -3116,6 +3116,7 @@
       this.backdrop = new AstronomicalBackdrop(CONFIG.LOGICAL_WIDTH, CONFIG.LOGICAL_HEIGHT);
       this.orrery = new OrrerySystem(CONFIG.LOGICAL_WIDTH * 0.5, CONFIG.LOGICAL_HEIGHT * 0.5);
       this.centrifuges = new CentrifugeSystem(CONFIG.CENTRIFUGES);
+      window.centSys = this.centrifuges;
       this.ores = new OreParticleSystem(this.centrifuges);
       this.hud = new HudRenderer();
 
