@@ -3118,6 +3118,7 @@
       this.centrifuges = new CentrifugeSystem(CONFIG.CENTRIFUGES);
       window.centSys = this.centrifuges;
       this.ores = new OreParticleSystem(this.centrifuges);
+      window.oreSys = this.ores;
       this.hud = new HudRenderer();
 
       this._resizeHandler = () => this.resizeCanvas();
