@@ -1,0 +1,271 @@
+// levels.js: Level 1 tutorial room, completion and progression to Level 2
+(function () {
+    const L = { W: 1280, H: 720 };
+    const CFG = {
+        armsLevel1: 1,                       // arms kept in the tutorial (set 3 to keep all arms)
+        tideInterval: 20, tideTransition: 2, // slow, gentle tide in Level 1
+        mistakesPerLife: 12,                 // forgiving (Level 2 returns to 6)
+        targets: { Cu: 5, Fe: 5, Au: 3 },    // ore needed to clear Level 1
+        stepTimeout: 30,                     // seconds before a tip moves on by itself
+        card: { x: 1056, y: 478, w: 190, h: 232 }
+    };
+    const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold' };
+    const COL = {
+        gold: '#d4af37', goldHi: '#f5d76e', text: '#e8dcb5', dim: '#8d8466',
+        bg: 'rgba(14,12,22,0.88)', ok: '#81c784', Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f'
+    };
+
+    const S = {
+        level: 1, step: 0, stepT: 0, done: false, t0: performance.now(), rot: 0,
+        lastTide: null, tideFlipped: false, banner: 0, bannerText: ''
+    };
+
+    const counts = () => (window.collectorStats ? window.collectorStats.counts : { Cu: 0, Fe: 0, Au: 0 });
+    const collected = () => { const c = counts(); return c.Cu + c.Fe + c.Au; };
+    const goalsMet = () => { const c = counts(); return Object.keys(CFG.targets).every(k => c[k] >= CFG.targets[k]); };
+
+    const STEPS = [
+        {
+            title: '1  ROTATE THE ARM',
+            text: 'Click an arm (or press 1), then turn it with A / D. Hold Shift for fine control.',
+            done: () => S.rot >= 12
+        },
+        {
+            title: '2  COLLECT ORE',
+            text: 'Spinning arms fling ore outward. Copper: top ring. Iron: lower right. Gold: lower left.',
+            done: () => collected() >= 1
+        },
+        {
+            title: '3  WATCH THE TIDE',
+            text: 'EBB pushes ore clockwise, FLOOD reverses it. Wait for the flip and use it.',
+            done: () => S.tideFlipped
+        },
+        {
+            title: '4  FINISH THE JOB',
+            text: 'Wrong ore bounces back, so just retry. Fill all three goals to clear the level.',
+            done: () => false
+        }
+    ];
+
+    // ---------- level setup ----------
+    function capture() {
+        const list = window.centSys && window.centSys.centrifuges;
+        if (list && !window.__allArms) window.__allArms = list.slice();
+        if (window.retro && !window.__allRetro) {
+            window.__allRetro = window.retro.arms.slice();
+            window.__allRetro.forEach(a => { a.__r0 = a.retrograde; });
+        }
+        if (window.tide && window.tide.__tr0 === undefined) window.tide.__tr0 = window.tide.transition;
+    }
+    function setArms(n) {
+        const list = window.centSys && window.centSys.centrifuges;
+        if (list && window.__allArms) { list.length = 0; list.push(...window.__allArms.slice(0, n)); }
+        if (window.retro && window.__allRetro) {
+            window.retro.arms.length = 0;
+            window.retro.arms.push(...window.__allRetro.slice(0, n));
+        }
+    }
+    function configure(level) {
+        capture();
+        if (level === 1) {
+            setArms(CFG.armsLevel1);
+            if (window.retro) window.retro.arms.forEach(a => { a.retrograde = false; a.dir = 1; });
+            if (window.tide) {
+                window.tide.interval = CFG.tideInterval;
+                window.tide.transition = CFG.tideTransition;
+                window.tide.reset();
+            }
+            if (window.hudCfg) window.hudCfg.mistakesPerLife = CFG.mistakesPerLife;
+            S.bannerText = 'LEVEL 1  -  TUTORIAL ROOM';
+        } else {
+            setArms(99);
+            if (window.retro) window.retro.arms.forEach(a => { a.retrograde = a.__r0 !== undefined ? a.__r0 : true; });
+            if (window.tide && window.tide.__tr0 !== undefined) window.tide.transition = window.tide.__tr0;
+            if (window.hudCfg) window.hudCfg.mistakesPerLife = 6;
+            S.bannerText = 'LEVEL ' + level;
+        }
+        S.banner = 2.6;
+    }
+
+    window.addEventListener('orrery:start', e => {
+        const level = (e.detail && e.detail.level) || 1;
+        removeComplete();
+        Object.assign(S, {
+            level, step: 0, stepT: 0, done: false, t0: performance.now(),
+            rot: 0, tideFlipped: false, lastTide: null
+        });
+        setTimeout(() => configure(level), 250);   // after the game finished resetting
+    });
+
+    // ---------- input tracking ----------
+    window.addEventListener('keydown', e => {
+        if (S.level !== 1 || S.done) return;
+        const k = e.key.toLowerCase();
+        if (k === 'a' || k === 'd' || k === 'arrowleft' || k === 'arrowright') S.rot++;
+        if (k === 'n' && S.step < STEPS.length - 1) { S.step++; S.stepT = 0; }
+    });
+
+    // ---------- level complete screen ----------
+    const style = document.createElement('style');
+    style.textContent = `
+  #lv-complete{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;
+    background:rgba(3,4,14,.78);font-family:Georgia,serif;color:#e8dcb5;animation:lvIn .5s ease}
+  @keyframes lvIn{from{opacity:0}to{opacity:1}}
+  #lv-complete .lv-box{width:min(440px,90vw);text-align:center;padding:30px 26px;border:2px solid #d4af37;border-radius:14px;
+    background:linear-gradient(180deg,rgba(24,20,38,.97),rgba(10,9,20,.97));box-shadow:0 0 50px rgba(212,175,55,.35)}
+  #lv-complete .lv-eyebrow{letter-spacing:.4em;font-size:12px;color:#9c8a4e}
+  #lv-complete h2{margin:10px 0 6px;font-size:clamp(26px,4vw,38px);letter-spacing:.1em;color:#f5d76e;text-shadow:0 0 18px rgba(212,175,55,.5)}
+  #lv-complete p{margin:6px 0;font-size:14px;line-height:1.55;color:#cbbf94}
+  #lv-complete .lv-stats{margin:14px 0 18px;font:13px monospace;color:#e8dcb5}
+  #lv-complete button{display:block;width:100%;margin:9px 0;padding:12px;font:700 14px Georgia,serif;letter-spacing:.2em;
+    text-transform:uppercase;border-radius:9px;cursor:pointer;border:2px solid #f5d76e;color:#f5d76e;background:rgba(18,16,30,.9)}
+  #lv-complete button.lv-main{color:#2a1d04;background:linear-gradient(180deg,#f7e08a,#d4af37 45%,#a67c12)}
+  #lv-complete button:hover,#lv-complete button:focus-visible{filter:brightness(1.15);outline:none;box-shadow:0 0 22px rgba(245,215,110,.5)}
+  `;
+    document.head.appendChild(style);
+
+    let box = null;
+    function removeComplete() { if (box) { box.remove(); box = null; } }
+    function go(n) {
+        if (window.startLevel) return window.startLevel(n);
+        window.gameLevel = n;
+        ['keydown', 'keyup'].forEach(t =>
+            document.body.dispatchEvent(new KeyboardEvent(t, { key: 'r', code: 'KeyR', bubbles: true })));
+        window.dispatchEvent(new CustomEvent('orrery:start', { detail: { level: n } }));
+    }
+    function complete() {
+        S.done = true;
+        const c = counts(), mist = window.collectorStats ? window.collectorStats.rejected : 0;
+        const secs = Math.round((performance.now() - S.t0) / 1000);
+        box = document.createElement('div');
+        box.id = 'lv-complete';
+        box.innerHTML = `<div class="lv-box">
+      <div class="lv-eyebrow">TUTORIAL COMPLETE</div>
+      <h2>LEVEL 1 CLEARED</h2>
+      <p>The mechanism is yours. Next, the tide turns faster and the planetary arms begin to reverse.</p>
+      <div class="lv-stats">Copper ${c.Cu} &nbsp; Iron ${c.Fe} &nbsp; Gold ${c.Au}<br>Mistakes ${mist} &nbsp; Time ${secs}s</div>
+      <button class="lv-main" data-a="next">Next: Level 2</button>
+      <button data-a="replay">Replay Level 1</button>
+      <button data-a="menu">Main Menu</button></div>`;
+        document.body.appendChild(box);
+        box.querySelector('[data-a="next"]').focus();
+        box.addEventListener('click', e => {
+            const a = e.target.closest('[data-a]');
+            if (!a) return;
+            const act = a.dataset.a;
+            removeComplete();
+            if (act === 'next') go(2);
+            else if (act === 'replay') go(1);
+            else if (act === 'menu' && window.openMenu) window.openMenu();
+        });
+    }
+    window.addEventListener('keydown', e => {
+        if (box && e.key === 'Enter') {
+            e.stopImmediatePropagation();
+            const b = box.querySelector('[data-a="next"]');
+            if (document.activeElement === b || !box.contains(document.activeElement)) b.click();
+        }
+    }, true);
+
+    // ---------- drawing ----------
+    const overlay = document.createElement('canvas');
+    overlay.width = L.W; overlay.height = L.H;
+    overlay.style.cssText = 'position:fixed;pointer-events:none;z-index:55;';
+    document.body.appendChild(overlay);
+    const ctx = overlay.getContext('2d');
+    let canvas = null;
+    const findCanvas = () => [...document.querySelectorAll('canvas')]
+        .filter(c => c !== overlay && c.width > 500)
+        .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+
+    function wrapText(c, text, x, y, maxW, lh) {
+        let line = '';
+        text.split(' ').forEach(word => {
+            const test = line ? line + ' ' + word : word;
+            if (c.measureText(test).width > maxW && line) { c.fillText(line, x, y); line = word; y += lh; }
+            else line = test;
+        });
+        if (line) c.fillText(line, x, y);
+    }
+
+    function drawCard(c, dt) {
+        const { x, y, w, h } = CFG.card, cnt = counts();
+        c.save();
+        c.translate(x, y);
+        c.fillStyle = COL.bg; c.strokeStyle = COL.gold; c.lineWidth = 2;
+        c.beginPath(); c.roundRect(0, 0, w, h, 8); c.fill(); c.stroke();
+        c.strokeStyle = 'rgba(212,175,55,0.25)'; c.lineWidth = 1;
+        c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 5); c.stroke();
+
+        c.fillStyle = COL.gold; c.font = 'bold 11px serif'; c.textAlign = 'left';
+        c.fillText('LEVEL 1  -  TUTORIAL ROOM', 12, 18);
+
+        Object.keys(CFG.targets).forEach((k, i) => {
+            const ry = 38 + i * 19, need = CFG.targets[k], have = Math.min(cnt[k], need), ok = cnt[k] >= need;
+            c.fillStyle = ok ? COL.ok : COL[k]; c.font = 'bold 11px monospace'; c.textAlign = 'left';
+            c.fillText((ok ? '\u2713 ' : '\u2022 ') + NAMES[k], 12, ry);
+            c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(86, ry - 8, 56, 7);
+            c.fillStyle = ok ? COL.ok : COL[k]; c.fillRect(86, ry - 8, 56 * have / need, 7);
+            c.textAlign = 'right'; c.fillStyle = COL.text;
+            c.fillText(have + '/' + need, w - 12, ry);
+        });
+
+        c.strokeStyle = 'rgba(212,175,55,0.4)';
+        c.beginPath(); c.moveTo(12, 98); c.lineTo(w - 12, 98); c.stroke();
+
+        const st = STEPS[S.step];
+        c.textAlign = 'left'; c.fillStyle = COL.goldHi; c.font = 'bold 11px serif';
+        c.fillText(st.title, 12, 116);
+        c.fillStyle = COL.text; c.font = '11px monospace';
+        wrapText(c, st.text, 12, 134, w - 24, 14);
+
+        for (let i = 0; i < STEPS.length; i++) {
+            c.fillStyle = i <= S.step ? COL.gold : 'rgba(255,255,255,0.2)';
+            c.beginPath(); c.arc(18 + i * 14, h - 16, 4, 0, Math.PI * 2); c.fill();
+        }
+        c.textAlign = 'right'; c.fillStyle = COL.dim; c.font = '9px monospace';
+        c.fillText('N = next tip', w - 12, h - 13);
+        c.restore();
+    }
+
+    function drawBanner(c, dt) {
+        S.banner -= dt;
+        const a = Math.min(1, S.banner / 0.6);
+        c.save();
+        c.globalAlpha = a;
+        c.font = 'bold 26px serif';
+        const w = c.measureText(S.bannerText).width + 60;
+        c.fillStyle = 'rgba(10,10,24,0.85)'; c.strokeStyle = COL.gold; c.lineWidth = 2;
+        c.beginPath(); c.roundRect(640 - w / 2, 318, w, 52, 10); c.fill(); c.stroke();
+        c.fillStyle = COL.goldHi; c.textAlign = 'center';
+        c.shadowColor = COL.gold; c.shadowBlur = 12;
+        c.fillText(S.bannerText, 640, 354);
+        c.restore();
+    }
+
+    let last = performance.now();
+    (function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (!canvas) canvas = findCanvas();
+        if (canvas) {
+            const r = canvas.getBoundingClientRect();
+            Object.assign(overlay.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+        }
+        ctx.clearRect(0, 0, L.W, L.H);
+
+        if (S.level === 1 && !S.done) {
+            if (window.tide) {
+                if (S.lastTide && window.tide.state !== S.lastTide) S.tideFlipped = true;
+                S.lastTide = window.tide.state;
+            }
+            S.stepT += dt;
+            const st = STEPS[S.step];
+            if (S.step < STEPS.length - 1 && (st.done() || S.stepT > CFG.stepTimeout)) { S.step++; S.stepT = 0; }
+            if (goalsMet() && S.tideFlipped) complete();
+            drawCard(ctx, dt);
+        }
+        if (S.banner > 0) drawBanner(ctx, dt);
+        requestAnimationFrame(loop);
+    })(last);
+})();

@@ -13,7 +13,7 @@
         Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f'
     };
     window.gameLevel = window.gameLevel || 1;
-
+    window.hudCfg = CFG;
     let visible = true, tAcc = 0, spin = 0, shownScore = 0, prevCounts = { Cu: 0, Fe: 0, Au: 0 };
     const chipFlash = { Cu: 0, Fe: 0, Au: 0 };
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

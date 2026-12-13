@@ -97,7 +97,8 @@
                 const back = ringR - rad - 1;
                 P.x = CFG.cx + nx * back; P.y = CFG.cy + ny * back;
                 if (now - (p.__rej || 0) > 400) {
-                    p.__rej = now; rejected++;
+                    p.__rej = now;
+                    if (!p.__counted) { p.__counted = true; rejected++; }
                     fx.push({ t: 'rej', x: hx, y: hy, life: 0.35, max: 0.35 });
                 }
             }

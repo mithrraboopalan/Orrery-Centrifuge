@@ -152,7 +152,7 @@
         cancelAnimationFrame(raf);
         raf = requestAnimationFrame(frame);
     }
-
+    window.startLevel = start; window.openMenu = openMenu;
     root.addEventListener('click', e => {
         const lv = e.target.closest('[data-level]');
         if (lv) return start(+lv.dataset.level);
