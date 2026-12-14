@@ -13,7 +13,7 @@
             armScale: 0.7, retroScale: 1, reverse: false,            // slow, steady arms
             turbulence: 0, pulse: 0,                                 // smooth ore movement
             maxInPlay: 14, vmax: 240,                                // fewer particles
-            lives: 3, mistakesPerLife: 4
+            lives: 3, mistakesPerLife: 4, grace: 8, mistakeDiv: 3
         },                          // 12 mistakes allowed
         2: {
             name: 'MASTER', color: '#ef9a9a',
@@ -22,7 +22,7 @@
             armScale: 1.2, retroScale: 0.6, reverse: true,           // fast arms, early reversals
             turbulence: 45, pulse: 35,                               // wobbling, pulsing ore
             maxInPlay: 30, vmax: 320,
-            lives: 3, mistakesPerLife: 3
+            lives: 3, mistakesPerLife: 4, grace: 6, mistakeDiv: 3
         }                           // 9 mistakes allowed
     };
 
@@ -35,7 +35,7 @@
     const currentLabel = v => (v <= 50 ? 'LOW' : v <= 80 ? 'MEDIUM' : 'HIGH');
     const mistakesNow = () => (window.collectorStats && typeof window.collectorStats.rejected === 'number')
         ? window.collectorStats.rejected : 0;
-    const usedMistakes = () => Math.max(0, mistakesNow() - S.base);
+    const usedMistakes = () => Math.floor(Math.max(0, mistakesNow() - S.base) / S.cfg.mistakeDiv);
     const allowed = () => S.cfg.lives * S.cfg.mistakesPerLife;
     const menuOpen = () => {
         const m = document.getElementById('orrery-menu');
@@ -291,12 +291,15 @@
                 forces(dt);
                 S.left -= dt;
                 if (S.left <= 0) { S.left = 0; fail('time'); }
+                if (S.time < S.cfg.grace) S.base = mistakesNow();
                 else if (usedMistakes() >= allowed()) fail('mistakes');
+                else if (S.time >= S.cfg.grace && usedMistakes() >= allowed()) fail('mistakes');
             }
         }
         drawCard();
         if (!S.over) drawBrief(dt);
     })(last);
 
+    window.effMistakes = () => (S.active ? usedMistakes() : null);
     window.difficulty = { LEVELS, state: S };    // for tuning in the console
 })();

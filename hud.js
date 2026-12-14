@@ -22,7 +22,7 @@
     function stats() {
         const cs = window.collectorStats;
         const counts = cs ? cs.counts : { Cu: 0, Fe: 0, Au: 0 };
-        const mistakes = cs ? cs.rejected : 0;
+        const mistakes = (window.effMistakes && window.effMistakes() !== null) ? window.effMistakes() : (cs ? cs.rejected : 0);
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
         const collected = counts.Cu + counts.Fe + counts.Au;
         const score = Math.max(0, counts.Cu * CFG.points.Cu + counts.Fe * CFG.points.Fe +
