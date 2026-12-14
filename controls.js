@@ -219,4 +219,5 @@
         frame();
         requestAnimationFrame(loop);
     })(last);
+    window.controlsReset = () => { S.sel = -1; S.drag = false; S.keys = {}; S.offsets = []; S.atLimit = false; };
 })();

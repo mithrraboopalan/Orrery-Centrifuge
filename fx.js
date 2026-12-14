@@ -354,4 +354,5 @@
     })(last);
 
     window.fx = { CFG, toggle: () => { on = !on; }, quality: () => q };
+    window.fxReset = () => { SP.forEach(s => { s.on = false; }); WV.length = 0; seen.clear(); AS.length = 0; flash = 0; lastTide = null; };
 })();
