@@ -23,6 +23,7 @@
     let elapsed = 0, maxR = 0, debug = false, logged = false;
     const fx = [];
     window.collectorStats = { counts, get rejected() { return rejected; } };                   // visual effects
+    window.resetCollectorStats = () => { counts.Cu = counts.Fe = counts.Au = 0; rejected = 0; fx.length = 0; };
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
     function toKind(v) {
@@ -112,8 +113,8 @@
     document.body.appendChild(overlay);
     const ctx = overlay.getContext('2d');
     let canvas = null;
-    const findCanvas = () => [...document.querySelectorAll('canvas')]
-        .filter(c => c !== overlay && c.width > 500)
+    const findCanvas = () => document.getElementById('gameCanvas') || [...document.querySelectorAll('canvas')]
+        .filter(c => c !== overlay && !c.classList.contains('hud-panel-canvas') && c.id !== 'om-bg' && c.width > 500)
         .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
 
     function draw(dt) {
@@ -178,6 +179,7 @@
 
     // ---------- keys ----------
     window.addEventListener('keydown', e => {
+        if (window.isOrreryPaused && window.isOrreryPaused()) return;
         const k = e.key.toLowerCase();
         if (k === 'k') debug = !debug;
         if (e.key === '[' && ringR) ringR -= 2;
@@ -189,13 +191,14 @@
     (function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
+        const paused = window.isOrreryPaused && window.isOrreryPaused();
         if (!canvas) canvas = findCanvas();
         if (canvas) {
             const r = canvas.getBoundingClientRect();
             Object.assign(overlay.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
         }
-        process(dt);
-        draw(dt);
+        if (!paused) process(dt);
+        draw(paused ? 0 : dt);
         requestAnimationFrame(loop);
     })(last);
 })();

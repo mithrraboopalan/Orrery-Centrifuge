@@ -160,6 +160,7 @@
         document.getElementById('lv-complete') || document.getElementById('lv-fail'));
     function gameRunning() {
         if (menuOpen() || screenOpen()) return false;
+        if (window.isOrreryPaused && window.isOrreryPaused()) return false;
         const e = window.endscreens;
         if (e && e.isFrozen && e.isFrozen()) return false;
         const d = window.difficulty && window.difficulty.state;
@@ -261,24 +262,23 @@
         if (e.isTrusted && e.target.closest && e.target.closest('.om-btn,.om-card,.es-btn,#rs-btn')) play(S.click);
     });
 
-    // ---------- mute button (HUD, next to RESTART) ----------
+    // ---------- mute button (compact in top-left nav bar beside Back) ----------
     const style = document.createElement('style');
     style.textContent = `
-  #au-btn{position:fixed;z-index:1100;display:none;padding:5px 12px;font:700 11px Georgia,serif;letter-spacing:.16em;
+  #au-btn{pointer-events:auto;margin:0;padding:5px 9px;font:700 10.5px/1.2 Georgia,serif;letter-spacing:.08em;
     color:#f5d76e;background:rgba(14,12,22,.9);border:1.5px solid #d4af37;border-radius:6px;cursor:pointer;
-    transition:filter .12s,box-shadow .12s}
+    transition:filter .12s,box-shadow .12s;white-space:nowrap}
   #au-btn:hover{filter:brightness(1.25);box-shadow:0 0 14px rgba(245,215,110,.5)}
   #au-btn.au-off{color:#8d8466;border-color:#6b5c2e}
   `;
     document.head.appendChild(style);
     const btn = document.createElement('button');
     btn.id = 'au-btn'; btn.tabIndex = -1;
-    btn.addEventListener('mousedown', e => e.preventDefault());      // keeps focus off the button so Space and Enter never trigger it
+    btn.addEventListener('mousedown', e => e.preventDefault());
     btn.addEventListener('click', () => { setMuted(!muted); btn.blur(); });
-    document.body.appendChild(btn);
     function updateBtn() {
         btn.className = muted ? 'au-off' : '';
-        btn.innerHTML = '&#9834; ' + (muted ? 'MUTED' : 'SOUND ON') + ' (U)';
+        btn.innerHTML = '&#9834; ' + (muted ? 'OFF' : 'ON') + ' (U)';
         btn.title = muted ? 'Sound is off. Click or press U to turn it on.' : 'Click or press U to mute.';
     }
     function setMuted(m) {
@@ -293,18 +293,13 @@
         if (e.isTrusted && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'u') setMuted(!muted);
     }, true);
 
-    let canvas = null;
-    const findCanvas = () => [...document.querySelectorAll('canvas')]
-        .filter(c => c.id !== 'om-bg' && c.width > 500 && c.style.position !== 'fixed')
-        .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+    let mounted = false;
     (function place() {
         requestAnimationFrame(place);
-        if (!canvas) canvas = findCanvas();
-        if (!canvas) return;
-        const r = canvas.getBoundingClientRect(), rb = document.getElementById('rs-btn');
-        let left = r.left + 24 * r.width / 1280, top = r.top + 678 * r.height / 720;
-        if (rb && rb.style.display !== 'none') { const rr = rb.getBoundingClientRect(); left = rr.right + 8; top = rr.top; }
-        btn.style.left = left + 'px'; btn.style.top = top + 'px'; btn.style.display = 'block';
+        if (!mounted) {
+            const nav = document.getElementById('hud-nav-tl');
+            if (nav) { nav.appendChild(btn); mounted = true; }
+        }
     })();
 
     // console helpers: gameAudio.test('win') | 'lose' | 'tide' | 'collect' | 'hit' | 'clunk' | 'tick' | 'start' | 'click'

@@ -2934,10 +2934,12 @@
 
       ctx.save();
       this._drawCornerFiligree(ctx, w, h);
-      this._drawTitlePlate(ctx);
-      this._drawOreAssayPlate(ctx, oreSystem);
-      this._drawTelemetryPlate(ctx, w, gameState, orrery, centrifuges);
-      this._drawControlsHint(ctx, w, h, gameState);
+      if (window.hudVisible !== false) {
+        this._drawTitlePlate(ctx);
+        this._drawOreAssayPlate(ctx, oreSystem);
+        this._drawTelemetryPlate(ctx, w, gameState, orrery, centrifuges);
+        this._drawControlsHint(ctx, w, h, gameState);
+      }
       ctx.restore();
     }
 
@@ -3086,12 +3088,12 @@
       // Positioned below the outer brass ring (y = 680) with clear margin
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillStyle = "rgba(234, 230, 217, 0.52)";
-      ctx.font = '11px "Courier New", monospace';
+      ctx.fillStyle = "rgba(234, 230, 217, 0.56)";
+      ctx.font = '10.5px "Courier New", monospace';
 
       const pauseVerb = gameState === CONFIG.GAME_STATES.PAUSED ? "Resume" : "Pause";
       ctx.fillText(
-        `[Space / Sun] ${pauseVerb}   ·   [W / S / Wheel] Drive   ·   [F] Feed Ore   ·   [R] Reset`,
+        `P / Space = ${pauseVerb}  ·  Esc = Pause menu  ·  Back = Menu  ·  W/S = Drive  ·  F = Feed  ·  R = Reset`,
         w * 0.5,
         h - 14
       );
@@ -3162,14 +3164,25 @@
     }
 
     togglePause() {
+      if (window.OrreryPause && typeof window.OrreryPause.toggle === "function") {
+        window.OrreryPause.toggle();
+        return;
+      }
       this.state =
         this.state === CONFIG.GAME_STATES.RUNNING
           ? CONFIG.GAME_STATES.PAUSED
           : CONFIG.GAME_STATES.RUNNING;
     }
 
+    restart() {
+      this.orrery.reset();
+      this.centrifuges.resetAll();
+      this.ores.reset();
+      this.state = CONFIG.GAME_STATES.RUNNING;
+    }
+
     handleInput() {
-      if (this.input.wasKeyPressed("Space")) {
+      if (this.input.wasKeyPressed("Space") || this.input.wasKeyPressed("KeyP")) {
         this.togglePause();
       }
 
@@ -3180,46 +3193,58 @@
         this.togglePause();
       }
 
-      if (this.input.wasKeyPressed("ArrowUp") || this.input.wasKeyPressed("KeyW")) {
-        this.orrery.adjustDrive(CONFIG.DRIVE.STEP);
-        this.centrifuges.adjustAllDrives(CONFIG.DRIVE.STEP);
-      }
+      const isPaused =
+        this.state === CONFIG.GAME_STATES.PAUSED ||
+        (window.isOrreryPaused && window.isOrreryPaused());
 
-      if (this.input.wasKeyPressed("ArrowDown") || this.input.wasKeyPressed("KeyS")) {
-        this.orrery.adjustDrive(-CONFIG.DRIVE.STEP);
-        this.centrifuges.adjustAllDrives(-CONFIG.DRIVE.STEP);
-      }
+      if (!isPaused) {
+        if (this.input.wasKeyPressed("ArrowUp") || this.input.wasKeyPressed("KeyW")) {
+          this.orrery.adjustDrive(CONFIG.DRIVE.STEP);
+          this.centrifuges.adjustAllDrives(CONFIG.DRIVE.STEP);
+        }
 
-      if (this.input.pointer.wheelDelta !== 0) {
-        const delta = -this.input.pointer.wheelDelta * CONFIG.DRIVE.STEP;
-        this.orrery.adjustDrive(delta);
-        this.centrifuges.adjustAllDrives(delta);
-      }
+        if (this.input.wasKeyPressed("ArrowDown") || this.input.wasKeyPressed("KeyS")) {
+          this.orrery.adjustDrive(-CONFIG.DRIVE.STEP);
+          this.centrifuges.adjustAllDrives(-CONFIG.DRIVE.STEP);
+        }
 
-      if (this.input.wasKeyPressed("KeyF")) {
-        this.ores.spawnBurst(8);
+        if (this.input.pointer.wheelDelta !== 0) {
+          const delta = -this.input.pointer.wheelDelta * CONFIG.DRIVE.STEP;
+          this.orrery.adjustDrive(delta);
+          this.centrifuges.adjustAllDrives(delta);
+        }
+
+        if (this.input.wasKeyPressed("KeyF")) {
+          this.ores.spawnBurst(8);
+        }
       }
 
       if (this.input.wasKeyPressed("KeyR")) {
-        this.orrery.reset();
-        this.centrifuges.resetAll();
-        this.ores.reset();
-        this.state = CONFIG.GAME_STATES.RUNNING;
+        if (typeof window.restartCurrentLevel === "function") {
+          window.restartCurrentLevel();
+        } else {
+          this.restart();
+        }
       }
     }
 
     update(dt) {
-      const isPaused = this.state === CONFIG.GAME_STATES.PAUSED;
       this.handleInput();
-      this.backdrop.update(dt);
-      this.orrery.update(dt, this.input.pointer, isPaused);
+      const isPaused =
+        this.state === CONFIG.GAME_STATES.PAUSED ||
+        (window.isOrreryPaused && window.isOrreryPaused());
 
-      // Substep centrifuge kinematics & collision solver to prevent arm tunneling
-      const substeps = 2;
-      const subDt = dt / substeps;
-      for (let s = 0; s < substeps; s++) {
-        this.centrifuges.update(subDt, this.input.pointer, isPaused);
-        this.ores.update(subDt, this.input.pointer, isPaused);
+      if (!isPaused) {
+        this.backdrop.update(dt);
+        this.orrery.update(dt, this.input.pointer, false);
+
+        // Substep centrifuge kinematics & collision solver to prevent arm tunneling
+        const substeps = 2;
+        const subDt = dt / substeps;
+        for (let s = 0; s < substeps; s++) {
+          this.centrifuges.update(subDt, this.input.pointer, false);
+          this.ores.update(subDt, this.input.pointer, false);
+        }
       }
 
       this.input.endFrame();

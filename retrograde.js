@@ -51,47 +51,54 @@ class RetrogradeSystem {
         this.arms.forEach(a => { a.dir *= -1; a.timer = a.interval; a.flash = 1; });
     }
 
-    drawHud(ctx, x, y) {
-        const rowH = 26, w = 235, h = 30 + this.arms.length * rowH;
+    drawHud(ctx, x, y, w = 236) {
+        const rowH = 22, h = 26 + this.arms.length * rowH + 4;
         ctx.save();
         ctx.translate(x, y);
-        ctx.fillStyle = 'rgba(10,12,30,0.85)';
+        ctx.fillStyle = 'rgba(14,12,22,0.88)';
         ctx.strokeStyle = '#d4af37';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(0, 0, w, h, 8);
+        ctx.roundRect(1, 0, w - 2, h, 8);
         ctx.fill();
         ctx.stroke();
+        ctx.strokeStyle = 'rgba(212,175,55,0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(5, 4, w - 10, h - 8, 5);
+        ctx.stroke();
+
         ctx.fillStyle = '#d4af37';
-        ctx.font = 'bold 12px serif';
-        ctx.fillText('PLANETARY ARMS', 12, 18);
+        ctx.font = 'bold 10px serif';
+        ctx.fillText('PLANETARY ARMS', 12, 16);
 
         this.arms.forEach((a, i) => {
-            const ry = 30 + i * rowH + rowH / 2;
+            const ry = 24 + i * rowH + rowH / 2;
             const st = a.status;
             const col = st === 'RETROGRADE' ? '#ffb74d' : st === 'PROGRADE' ? '#81c784'
                 : st === 'STOPPED' ? '#e57373' : '#fff176';
-            this._arrow(ctx, 22, ry, 8, a, col);
+            this._arrow(ctx, 20, ry, 7, a, col);
             ctx.fillStyle = '#e8dcb5';
-            ctx.font = '11px monospace';
-            ctx.fillText(a.name, 38, ry + 4);
+            ctx.font = '10px monospace';
+            ctx.fillText(a.name, 34, ry + 3);
             ctx.fillStyle = col;
-            ctx.fillText(st, 100, ry + 4);
+            ctx.fillText(st, 92, ry + 3);
             // speed bar
-            const bw = 40, ratio = Math.min(1, Math.abs(a.omega) / a.baseSpeed);
+            const bw = 42, ratio = Math.min(1, Math.abs(a.omega) / a.baseSpeed);
             ctx.fillStyle = 'rgba(255,255,255,0.15)';
-            ctx.fillRect(185, ry - 3, bw, 6);
+            ctx.fillRect(w - bw - 12, ry - 3, bw, 5);
             ctx.fillStyle = col;
-            ctx.fillRect(185, ry - 3, bw * ratio, 6);
+            ctx.fillRect(w - bw - 12, ry - 3, bw * ratio, 5);
             if (a.flash > 0) {
                 ctx.globalAlpha = a.flash;
                 ctx.strokeStyle = col;
                 ctx.lineWidth = 2;
-                ctx.strokeRect(4, ry - 12, w - 8, 24);
+                ctx.strokeRect(5, ry - 10, w - 10, 20);
                 ctx.globalAlpha = 1;
             }
         });
         ctx.restore();
+        return h;
     }
 
     // Rotating circular arrow that spins in the arm's real direction
@@ -129,23 +136,46 @@ window.retro = new RetrogradeSystem([
     { name: 'BRONTE', baseSpeed: 0.45, interval: 13, retrograde: true, startDir: -1 },
     { name: 'CHRONOS', baseSpeed: 0.75, interval: 7, retrograde: false, startDir: 1 }
 ]);
+window.retro.arms.forEach(a => { a.__d0 = a.dir; });
+window.resetRetro = () => {
+    const list = window.__allRetro || (window.retro && window.retro.arms) || [];
+    list.forEach(a => {
+        a.dir = a.__d0 !== undefined ? a.__d0 : 1;
+        a.omega = a.baseSpeed * a.dir;
+        a.timer = a.interval;
+        a.angle = 0;
+        a.flash = 0;
+    });
+};
 
-// Self-running HUD overlay (no change to your draw code)
+// Docked HUD overlay mounted into #hud-slot-arms
 (function () {
+    const W = 236, H = 96;
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
     const hud = document.createElement('canvas');
-    hud.width = 400; hud.height = 400;
-    hud.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:51;';
-    document.body.appendChild(hud);
+    hud.className = 'hud-panel-canvas';
+    hud.width = W * DPR;
+    hud.height = H * DPR;
     const hctx = hud.getContext('2d');
+    let mounted = false;
+
     (function loop() {
-        hctx.clearRect(0, 0, 400, 400);
-        window.retro.drawHud(hctx, 112, 190);
+        if (!mounted) {
+            const slot = document.getElementById('hud-slot-arms');
+            if (slot) { slot.appendChild(hud); mounted = true; }
+        }
+        hctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        hctx.clearRect(0, 0, W, H);
+        if (window.hudVisible !== false) {
+            window.retro.drawHud(hctx, 0, 0, W);
+        }
         requestAnimationFrame(loop);
     })();
 })();
 
 // Debug key: G reverses all arms immediately
 window.addEventListener('keydown', e => {
+    if (window.isOrreryPaused && window.isOrreryPaused()) return;
     if (e.key === 'g' || e.key === 'G') window.retro.forceReverse();
 });
 // ---- Connect retrograde system to the game's centrifuge arms ----
@@ -159,8 +189,9 @@ window.addEventListener('keydown', e => {
     (function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
+        const paused = window.isOrreryPaused && window.isOrreryPaused();
         const list = window.centSys && window.centSys.centrifuges;
-        if (list && window.retro) {
+        if (list && window.retro && !paused) {
             list.forEach((c, i) => {
                 const arm = window.retro.arms[i];
                 if (!arm) return;
@@ -170,7 +201,6 @@ window.addEventListener('keydown', e => {
                 // First time: keep the game's own speed as this arm's base speed
                 if (!seen.has(c)) {
                     seen.add(c);
-                    console.log('retro arm', i, 'speed key:', sk, 'angle key:', ak, Object.keys(c));
                     if (sk && Math.abs(c[sk]) > 0) {
                         arm.baseSpeed = Math.abs(c[sk]);
                         arm.accel = arm.baseSpeed / 1.5;

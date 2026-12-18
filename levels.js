@@ -7,7 +7,7 @@
         mistakesPerLife: 12,                 // forgiving (Level 2 returns to 6)
         targets: { Cu: 5, Fe: 5, Au: 3 },    // ore needed to clear Level 1
         stepTimeout: 30,                     // seconds before a tip moves on by itself
-        card: { x: 1056, y: 478, w: 190, h: 232 }
+        card: { w: 236, h: 202 }
     };
     const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold' };
     const COL = {
@@ -167,7 +167,7 @@
         }
     }, true);
 
-    // ---------- drawing ----------
+    // ---------- drawing (overlay for banner + docked canvas for tutorial goals) ----------
     const overlay = document.createElement('canvas');
     overlay.width = L.W; overlay.height = L.H;
     overlay.style.cssText = 'position:fixed;pointer-events:none;z-index:55;';
@@ -175,8 +175,16 @@
     const ctx = overlay.getContext('2d');
     let canvas = null;
     const findCanvas = () => [...document.querySelectorAll('canvas')]
-        .filter(c => c !== overlay && c.width > 500)
+        .filter(c => c !== overlay && !c.classList.contains('hud-panel-canvas') && c.width > 500)
         .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const cardCanvas = document.createElement('canvas');
+    cardCanvas.className = 'hud-panel-canvas';
+    cardCanvas.width = CFG.card.w * DPR;
+    cardCanvas.height = CFG.card.h * DPR;
+    const cc = cardCanvas.getContext('2d');
+    let cardMounted = false;
 
     function wrapText(c, text, x, y, maxW, lh) {
         let line = '';
@@ -188,44 +196,51 @@
         if (line) c.fillText(line, x, y);
     }
 
-    function drawCard(c, dt) {
-        const { x, y, w, h } = CFG.card, cnt = counts();
-        c.save();
-        c.translate(x, y);
-        c.fillStyle = COL.bg; c.strokeStyle = COL.gold; c.lineWidth = 2;
-        c.beginPath(); c.roundRect(0, 0, w, h, 8); c.fill(); c.stroke();
-        c.strokeStyle = 'rgba(212,175,55,0.25)'; c.lineWidth = 1;
-        c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 5); c.stroke();
+    function drawCard() {
+        cc.setTransform(DPR, 0, 0, DPR, 0, 0);
+        cc.clearRect(0, 0, CFG.card.w, CFG.card.h);
+        if (S.level !== 1 || S.done || window.hudVisible === false) {
+            cardCanvas.style.display = 'none';
+            return;
+        }
+        cardCanvas.style.display = 'block';
 
-        c.fillStyle = COL.gold; c.font = 'bold 11px serif'; c.textAlign = 'left';
-        c.fillText('LEVEL 1  -  TUTORIAL ROOM', 12, 18);
+        const { w, h } = CFG.card, cnt = counts();
+        cc.save();
+        cc.fillStyle = COL.bg; cc.strokeStyle = COL.gold; cc.lineWidth = 2;
+        cc.beginPath(); cc.roundRect(1, 0, w - 2, h, 8); cc.fill(); cc.stroke();
+        cc.strokeStyle = 'rgba(212,175,55,0.25)'; cc.lineWidth = 1;
+        cc.beginPath(); cc.roundRect(5, 4, w - 10, h - 8, 5); cc.stroke();
+
+        cc.fillStyle = COL.gold; cc.font = 'bold 10px serif'; cc.textAlign = 'left';
+        cc.fillText('LEVEL 1 · TUTORIAL ROOM', 12, 16);
 
         Object.keys(CFG.targets).forEach((k, i) => {
-            const ry = 38 + i * 19, need = CFG.targets[k], have = Math.min(cnt[k], need), ok = cnt[k] >= need;
-            c.fillStyle = ok ? COL.ok : COL[k]; c.font = 'bold 11px monospace'; c.textAlign = 'left';
-            c.fillText((ok ? '\u2713 ' : '\u2022 ') + NAMES[k], 12, ry);
-            c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(86, ry - 8, 56, 7);
-            c.fillStyle = ok ? COL.ok : COL[k]; c.fillRect(86, ry - 8, 56 * have / need, 7);
-            c.textAlign = 'right'; c.fillStyle = COL.text;
-            c.fillText(have + '/' + need, w - 12, ry);
+            const ry = 35 + i * 17, need = CFG.targets[k], have = Math.min(cnt[k], need), ok = cnt[k] >= need;
+            cc.fillStyle = ok ? COL.ok : COL[k]; cc.font = 'bold 10.5px monospace'; cc.textAlign = 'left';
+            cc.fillText((ok ? '\u2713 ' : '\u2022 ') + NAMES[k], 12, ry);
+            cc.fillStyle = 'rgba(255,255,255,0.15)'; cc.fillRect(88, ry - 7, 94, 6);
+            cc.fillStyle = ok ? COL.ok : COL[k]; cc.fillRect(88, ry - 7, 94 * have / need, 6);
+            cc.textAlign = 'right'; cc.fillStyle = COL.text;
+            cc.fillText(have + '/' + need, w - 12, ry);
         });
 
-        c.strokeStyle = 'rgba(212,175,55,0.4)';
-        c.beginPath(); c.moveTo(12, 98); c.lineTo(w - 12, 98); c.stroke();
+        cc.strokeStyle = 'rgba(212,175,55,0.35)';
+        cc.beginPath(); cc.moveTo(12, 86); cc.lineTo(w - 12, 86); cc.stroke();
 
         const st = STEPS[S.step];
-        c.textAlign = 'left'; c.fillStyle = COL.goldHi; c.font = 'bold 11px serif';
-        c.fillText(st.title, 12, 116);
-        c.fillStyle = COL.text; c.font = '11px monospace';
-        wrapText(c, st.text, 12, 134, w - 24, 14);
+        cc.textAlign = 'left'; cc.fillStyle = COL.goldHi; cc.font = 'bold 10.5px serif';
+        cc.fillText(st.title, 12, 102);
+        cc.fillStyle = COL.text; cc.font = '10px monospace';
+        wrapText(cc, st.text, 12, 118, w - 24, 13);
 
         for (let i = 0; i < STEPS.length; i++) {
-            c.fillStyle = i <= S.step ? COL.gold : 'rgba(255,255,255,0.2)';
-            c.beginPath(); c.arc(18 + i * 14, h - 16, 4, 0, Math.PI * 2); c.fill();
+            cc.fillStyle = i <= S.step ? COL.gold : 'rgba(255,255,255,0.2)';
+            cc.beginPath(); cc.arc(18 + i * 14, h - 14, 3.5, 0, Math.PI * 2); cc.fill();
         }
-        c.textAlign = 'right'; c.fillStyle = COL.dim; c.font = '9px monospace';
-        c.fillText('N = next tip', w - 12, h - 13);
-        c.restore();
+        cc.textAlign = 'right'; cc.fillStyle = COL.dim; cc.font = '9px monospace';
+        cc.fillText('N = next tip', w - 12, h - 11);
+        cc.restore();
     }
 
     function drawBanner(c, dt) {
@@ -247,6 +262,11 @@
     (function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
+        const paused = window.isOrreryPaused && window.isOrreryPaused();
+        if (!cardMounted) {
+            const slot = document.getElementById('hud-slot-goals');
+            if (slot) { slot.appendChild(cardCanvas); cardMounted = true; }
+        }
         if (!canvas) canvas = findCanvas();
         if (canvas) {
             const r = canvas.getBoundingClientRect();
@@ -254,7 +274,7 @@
         }
         ctx.clearRect(0, 0, L.W, L.H);
 
-        if (S.level === 1 && !S.done) {
+        if (S.level === 1 && !S.done && !paused) {
             if (window.tide) {
                 if (S.lastTide && window.tide.state !== S.lastTide) S.tideFlipped = true;
                 S.lastTide = window.tide.state;
@@ -263,9 +283,9 @@
             const st = STEPS[S.step];
             if (S.step < STEPS.length - 1 && (st.done() || S.stepT > CFG.stepTimeout)) { S.step++; S.stepT = 0; }
             if (goalsMet() && S.tideFlipped) complete();
-            drawCard(ctx, dt);
         }
-        if (S.banner > 0) drawBanner(ctx, dt);
+        drawCard();
+        if (S.banner > 0) drawBanner(ctx, paused ? 0 : dt);
         requestAnimationFrame(loop);
     })(last);
 })();

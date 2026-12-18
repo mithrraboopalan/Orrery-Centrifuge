@@ -80,12 +80,15 @@ let last = performance.now();
 (function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    window.tide.update(dt);
+    if (!(window.isOrreryPaused && window.isOrreryPaused())) {
+        window.tide.update(dt);
+    }
     window.tide.draw(hctx);
     requestAnimationFrame(loop);
 })(last);
 
 window.addEventListener('keydown', e => {
+    if (window.isOrreryPaused && window.isOrreryPaused()) return;
     if (e.key === 't' || e.key === 'T') window.tide.switchState();
     if (e.key === 'r' || e.key === 'R') window.tide.reset();
 });

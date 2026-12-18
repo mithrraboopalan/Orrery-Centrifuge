@@ -12,7 +12,7 @@
             A: { label: 'LANE A', side: -1, color: '#4dd0e1', gate: 'EBB', sectors: { Cu: 237, Fe: 180, Au: 123 } },
             B: { label: 'LANE B', side: 1, color: '#f48fb1', gate: 'FLOOD', sectors: { Au: -57, Fe: 0, Cu: 57 } }
         },
-        card: { x: 1056, y: 478, w: 190, h: 232 }
+        card: { w: 236, h: 204 }
     };
     const ORE = { Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f' };
     const KEYS = ['type', 'ore', 'oreType', 'kind', 'material', 'element', 'metal', 'species', 'symbol', 'name'];
@@ -209,7 +209,7 @@
         });
     }
 
-    // ---------- drawing ----------
+    // ---------- drawing (overlay for lanes/fx + docked canvas for dual-lane card) ----------
     const overlay = document.createElement('canvas');
     overlay.width = L.W; overlay.height = L.H;
     overlay.style.cssText = 'position:fixed;pointer-events:none;z-index:56;';
@@ -217,8 +217,16 @@
     const c = overlay.getContext('2d');
     let canvas = null;
     const findCanvas = () => [...document.querySelectorAll('canvas')]
-        .filter(x => x !== overlay && x.width > 500)
+        .filter(x => x !== overlay && !x.classList.contains('hud-panel-canvas') && x.width > 500)
         .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
+
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const cardCanvas = document.createElement('canvas');
+    cardCanvas.className = 'hud-panel-canvas';
+    cardCanvas.width = CFG.card.w * DPR;
+    cardCanvas.height = CFG.card.h * DPR;
+    const dc = cardCanvas.getContext('2d');
+    let cardMounted = false;
 
     function plate(text, x, y, color, align) {
         c.save();
@@ -295,39 +303,47 @@
     }
 
     function drawCard() {
-        const { x, y, w, h } = CFG.card, t = window.tide;
-        c.save(); c.translate(x, y);
-        c.fillStyle = 'rgba(14,12,22,0.88)'; c.strokeStyle = '#d4af37'; c.lineWidth = 2;
-        c.beginPath(); c.roundRect(0, 0, w, h, 8); c.fill(); c.stroke();
-        c.strokeStyle = 'rgba(212,175,55,0.25)'; c.lineWidth = 1;
-        c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 5); c.stroke();
-        c.fillStyle = '#d4af37'; c.font = 'bold 11px serif'; c.textAlign = 'left';
-        c.fillText('LEVEL 2  -  DUAL LANES', 12, 18);
+        dc.setTransform(DPR, 0, 0, DPR, 0, 0);
+        dc.clearRect(0, 0, CFG.card.w, CFG.card.h);
+        if (!S.active || window.hudVisible === false) {
+            cardCanvas.style.display = 'none';
+            return;
+        }
+        cardCanvas.style.display = 'block';
+
+        const { w, h } = CFG.card, t = window.tide;
+        dc.save();
+        dc.fillStyle = 'rgba(14,12,22,0.88)'; dc.strokeStyle = '#d4af37'; dc.lineWidth = 2;
+        dc.beginPath(); dc.roundRect(1, 0, w - 2, h, 8); dc.fill(); dc.stroke();
+        dc.strokeStyle = 'rgba(212,175,55,0.25)'; dc.lineWidth = 1;
+        dc.beginPath(); dc.roundRect(5, 4, w - 10, h - 8, 5); dc.stroke();
+        dc.fillStyle = '#d4af37'; dc.font = 'bold 10px serif'; dc.textAlign = 'left';
+        dc.fillText('LEVEL 2 · DUAL LANES', 12, 16);
 
         ['A', 'B'].forEach((k, idx) => {
-            const ln = CFG.lanes[k], open = gateOpen(k), y0 = 26 + idx * 98;
-            c.fillStyle = ln.color; c.font = 'bold 11px monospace'; c.textAlign = 'left';
-            c.fillText(ln.label + ' ' + (laneDone(k) ? '\u2713' : ''), 12, y0 + 14);
-            c.textAlign = 'right';
-            c.fillStyle = open ? '#81c784' : '#ffb74d';
+            const ln = CFG.lanes[k], open = gateOpen(k), y0 = 24 + idx * 82;
+            dc.fillStyle = ln.color; dc.font = 'bold 10.5px monospace'; dc.textAlign = 'left';
+            dc.fillText(ln.label + ' ' + (laneDone(k) ? '\u2713' : ''), 12, y0 + 12);
+            dc.textAlign = 'right';
+            dc.fillStyle = open ? '#81c784' : '#ffb74d';
             const left = t ? Math.max(0, t.timer).toFixed(1) + 's' : '';
-            c.fillText(open ? 'OPEN ' + left : 'CLOSED', w - 12, y0 + 14);
+            dc.fillText(open ? 'OPEN ' + left : 'CLOSED', w - 12, y0 + 12);
             Object.keys(CFG.targets).forEach((o, i) => {
-                const ry = y0 + 32 + i * 17, need = CFG.targets[o], have = Math.min(S.lane[k][o], need), ok = S.lane[k][o] >= need;
-                c.fillStyle = ok ? '#81c784' : ORE[o]; c.textAlign = 'left'; c.font = 'bold 11px monospace';
-                c.fillText((ok ? '\u2713 ' : '\u2022 ') + o, 12, ry);
-                c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(56, ry - 8, 86, 7);
-                c.fillStyle = ok ? '#81c784' : ORE[o]; c.fillRect(56, ry - 8, 86 * have / need, 7);
-                c.textAlign = 'right'; c.fillStyle = '#e8dcb5';
-                c.fillText(have + '/' + need, w - 12, ry);
+                const ry = y0 + 28 + i * 15, need = CFG.targets[o], have = Math.min(S.lane[k][o], need), ok = S.lane[k][o] >= need;
+                dc.fillStyle = ok ? '#81c784' : ORE[o]; dc.textAlign = 'left'; dc.font = 'bold 10px monospace';
+                dc.fillText((ok ? '\u2713 ' : '\u2022 ') + o, 12, ry);
+                dc.fillStyle = 'rgba(255,255,255,0.15)'; dc.fillRect(54, ry - 7, 126, 6);
+                dc.fillStyle = ok ? '#81c784' : ORE[o]; dc.fillRect(54, ry - 7, 126 * have / need, 6);
+                dc.textAlign = 'right'; dc.fillStyle = '#e8dcb5';
+                dc.fillText(have + '/' + need, w - 12, ry);
             });
-            c.strokeStyle = ln.color; c.globalAlpha = 0.4;
-            c.beginPath(); c.moveTo(12, y0 + 70); c.lineTo(w - 12, y0 + 70); c.stroke();
-            c.globalAlpha = 1;
+            dc.strokeStyle = ln.color; dc.globalAlpha = 0.4;
+            dc.beginPath(); dc.moveTo(12, y0 + 62); dc.lineTo(w - 12, y0 + 62); dc.stroke();
+            dc.globalAlpha = 1;
         });
-        c.fillStyle = '#8d8466'; c.font = '9px monospace'; c.textAlign = 'left';
-        c.fillText('F = feed more ore', 12, h - 10);
-        c.restore();
+        dc.fillStyle = '#8d8466'; dc.font = '9px monospace'; dc.textAlign = 'left';
+        dc.fillText('F = feed more ore', 12, h - 9);
+        dc.restore();
     }
 
     function drawFx(dt) {
@@ -355,17 +371,23 @@
     (function loop(now) {
         requestAnimationFrame(loop);
         const dt = Math.min(0.05, (now - last) / 1000);
-        last = now; S.time += dt;
+        last = now;
+        const paused = window.isOrreryPaused && window.isOrreryPaused();
+        if (!paused) S.time += dt;
+        if (!cardMounted) {
+            const slot = document.getElementById('hud-slot-goals');
+            if (slot) { slot.appendChild(cardCanvas); cardMounted = true; }
+        }
         if (!canvas) canvas = findCanvas();
         if (canvas) {
             const r = canvas.getBoundingClientRect();
             Object.assign(overlay.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
         }
         c.clearRect(0, 0, L.W, L.H);
-        if (!S.active) return;
-        if (!S.done) process(dt);
-        drawLanes(dt);
         drawCard();
-        drawFx(dt);
+        if (!S.active) return;
+        if (!S.done && !paused) process(dt);
+        drawLanes(paused ? 0 : dt);
+        drawFx(paused ? 0 : dt);
     })(last);
 })();

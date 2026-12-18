@@ -2,7 +2,7 @@
 (function () {
     const L = { W: 1280, H: 720 };
     const CX = 640, CY = 360;
-    const CARD = { x: 24, y: 345, w: 250, h: 152 };   // status card position (left side)
+    const CARD = { w: 236, h: 136 };   // docked status card dimensions (top-left column)
 
     // ---------- one table to tune both levels ----------
     const LEVELS = {
@@ -189,7 +189,7 @@
         }
     }, true);
 
-    // ---------- drawing ----------
+    // ---------- drawing (overlay for briefing + docked canvas for status card) ----------
     const overlay = document.createElement('canvas');
     overlay.width = L.W; overlay.height = L.H;
     overlay.style.cssText = 'position:fixed;pointer-events:none;z-index:57;';
@@ -197,50 +197,66 @@
     const c = overlay.getContext('2d');
     let canvas = null;
     const findCanvas = () => [...document.querySelectorAll('canvas')]
-        .filter(x => x !== overlay && x.width > 500)
+        .filter(x => x !== overlay && !x.classList.contains('hud-panel-canvas') && x.width > 500)
         .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
 
-    function bar(x, y, w, frac, color) {
-        c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(x, y, w, 6);
-        c.fillStyle = color; c.fillRect(x, y, w * Math.max(0, Math.min(1, frac)), 6);
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const cardCanvas = document.createElement('canvas');
+    cardCanvas.className = 'hud-panel-canvas';
+    cardCanvas.width = CARD.w * DPR;
+    cardCanvas.height = CARD.h * DPR;
+    const dc = cardCanvas.getContext('2d');
+    let cardMounted = false;
+
+    function bar(ctx, x, y, w, frac, color) {
+        ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(x, y, w, 5);
+        ctx.fillStyle = color; ctx.fillRect(x, y, w * Math.max(0, Math.min(1, frac)), 5);
     }
 
     function drawCard() {
-        const cfg = S.cfg, { x, y, w, h } = CARD;
+        dc.setTransform(DPR, 0, 0, DPR, 0, 0);
+        dc.clearRect(0, 0, CARD.w, CARD.h);
+        if (!S.active || window.hudVisible === false) {
+            cardCanvas.style.display = 'none';
+            return;
+        }
+        cardCanvas.style.display = 'block';
+
+        const cfg = S.cfg, { w, h } = CARD;
         const used = usedMistakes(), max = allowed();
         const lowTime = S.left < 20, hot = used >= max * 0.75;
         const blink = 0.6 + 0.4 * Math.sin(S.time * 8);
-        c.save(); c.translate(x, y);
-        c.fillStyle = 'rgba(14,12,22,0.88)';
-        c.strokeStyle = (lowTime || hot) && !S.over ? '#ef5350' : '#d4af37'; c.lineWidth = 2;
-        c.beginPath(); c.roundRect(0, 0, w, h, 8); c.fill(); c.stroke();
-        c.strokeStyle = 'rgba(212,175,55,0.25)'; c.lineWidth = 1;
-        c.beginPath(); c.roundRect(4, 4, w - 8, h - 8, 5); c.stroke();
+        dc.save();
+        dc.fillStyle = 'rgba(14,12,22,0.88)';
+        dc.strokeStyle = (lowTime || hot) && !S.over ? '#ef5350' : '#d4af37'; dc.lineWidth = 2;
+        dc.beginPath(); dc.roundRect(1, 0, w - 2, h, 8); dc.fill(); dc.stroke();
+        dc.strokeStyle = 'rgba(212,175,55,0.25)'; dc.lineWidth = 1;
+        dc.beginPath(); dc.roundRect(5, 4, w - 10, h - 8, 5); dc.stroke();
 
-        c.textAlign = 'left'; c.font = 'bold 11px serif'; c.fillStyle = cfg.color;
-        c.fillText('LEVEL ' + S.level + '  -  ' + cfg.name, 12, 18);
+        dc.textAlign = 'left'; dc.font = 'bold 10px serif'; dc.fillStyle = cfg.color;
+        dc.fillText('LEVEL ' + S.level + ' · ' + cfg.name, 12, 16);
 
-        c.fillStyle = '#d4af37'; c.font = 'bold 10px serif'; c.fillText('TIME LEFT', 12, 40);
-        c.textAlign = 'right'; c.font = 'bold 20px monospace';
-        c.globalAlpha = lowTime && !S.over ? blink : 1;
-        c.fillStyle = lowTime ? '#ef5350' : '#f5d76e';
-        c.fillText(fmt(S.left), w - 12, 42);
-        c.globalAlpha = 1;
-        bar(12, 50, w - 24, S.left / cfg.time, lowTime ? '#ef5350' : '#d4af37');
+        dc.fillStyle = '#d4af37'; dc.font = 'bold 9.5px serif'; dc.fillText('TIME LEFT', 12, 36);
+        dc.textAlign = 'right'; dc.font = 'bold 18px monospace';
+        dc.globalAlpha = lowTime && !S.over ? blink : 1;
+        dc.fillStyle = lowTime ? '#ef5350' : '#f5d76e';
+        dc.fillText(fmt(S.left), w - 12, 38);
+        dc.globalAlpha = 1;
+        bar(dc, 12, 45, w - 24, S.left / cfg.time, lowTime ? '#ef5350' : '#d4af37');
 
-        c.textAlign = 'left'; c.fillStyle = '#d4af37'; c.font = 'bold 10px serif'; c.fillText('MISTAKES', 12, 78);
-        c.textAlign = 'right'; c.font = 'bold 13px monospace'; c.fillStyle = hot ? '#ef5350' : '#e8dcb5';
-        c.fillText(Math.min(used, max) + ' / ' + max, w - 12, 79);
-        bar(12, 86, w - 24, used / max, hot ? '#ef5350' : '#ffb74d');
+        dc.textAlign = 'left'; dc.fillStyle = '#d4af37'; dc.font = 'bold 9.5px serif'; dc.fillText('MISTAKES', 12, 68);
+        dc.textAlign = 'right'; dc.font = 'bold 12px monospace'; dc.fillStyle = hot ? '#ef5350' : '#e8dcb5';
+        dc.fillText(Math.min(used, max) + ' / ' + max, w - 12, 69);
+        bar(dc, 12, 76, w - 24, used / max, hot ? '#ef5350' : '#ffb74d');
 
-        c.textAlign = 'left'; c.font = '10px monospace'; c.fillStyle = '#cbbf94';
-        c.fillText('Tide ' + cfg.tideInterval + 's  -  ' + currentLabel(cfg.tideStrength) + ' current', 12, 112);
-        c.fillText('Ore cap ' + cfg.maxInPlay + '  -  ' + (cfg.reverse ? 'arms reverse' : 'steady arms'), 12, 126);
+        dc.textAlign = 'left'; dc.font = '9.5px monospace'; dc.fillStyle = '#cbbf94';
+        dc.fillText('Tide ' + cfg.tideInterval + 's · ' + currentLabel(cfg.tideStrength) + ' current', 12, 99);
+        dc.fillText('Ore cap ' + cfg.maxInPlay + ' · ' + (cfg.reverse ? 'arms reverse' : 'steady arms'), 12, 113);
 
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
-        if (S.paused) { c.fillStyle = '#4dd0e1'; c.fillText('PAUSED (timer stopped)', 12, 142); }
-        else if (inPlay < 4 && !S.over) { c.globalAlpha = blink; c.fillStyle = '#ffd54f'; c.fillText('Low on ore: press F to feed', 12, 142); c.globalAlpha = 1; }
-        c.restore();
+        if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 12, 127); }
+        else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 12, 127); dc.globalAlpha = 1; }
+        dc.restore();
     }
 
     function briefLines(cfg) {
@@ -275,29 +291,37 @@
         requestAnimationFrame(loop);
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
+        if (!cardMounted) {
+            const slot = document.getElementById('hud-slot-difficulty');
+            if (slot) { slot.appendChild(cardCanvas); cardMounted = true; }
+        }
         if (!canvas) canvas = findCanvas();
         if (canvas) {
             const r = canvas.getBoundingClientRect();
             Object.assign(overlay.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
         }
         c.clearRect(0, 0, L.W, L.H);
-        if (!S.active) return;
-        S.time += dt;
+        if (!S.active) { drawCard(); return; }
 
-        if (!S.over && document.getElementById('lv-complete')) S.over = true;    // level was won
+        const extPaused = !!(window.isOrreryPaused && window.isOrreryPaused());
         if (!S.over && !menuOpen()) {
-            detectPause(dt);
-            if (!S.paused) {
-                forces(dt);
-                S.left -= dt;
-                if (S.left <= 0) { S.left = 0; fail('time'); }
-                if (S.time < S.cfg.grace) S.base = mistakesNow();
-                else if (usedMistakes() >= allowed()) fail('mistakes');
-                else if (S.time >= S.cfg.grace && usedMistakes() >= allowed()) fail('mistakes');
+            if (extPaused) {
+                S.paused = true;
+            } else {
+                detectPause(dt);
+                S.time += dt;
+                if (!S.paused) {
+                    forces(dt);
+                    S.left -= dt;
+                    if (S.left <= 0) { S.left = 0; fail('time'); }
+                    if (S.time < S.cfg.grace) S.base = mistakesNow();
+                    else if (usedMistakes() >= allowed()) fail('mistakes');
+                }
             }
         }
         drawCard();
-        if (!S.over) drawBrief(dt);
+        if (!S.over && !extPaused) drawBrief(dt);
+        else if (!S.over && S.brief > 0) drawBrief(0);
     })(last);
 
     window.effMistakes = () => (S.active ? usedMistakes() : null);

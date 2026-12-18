@@ -33,7 +33,7 @@
     const ctx = overlay.getContext('2d');
     let canvas = null;
     const findCanvas = () => [...document.querySelectorAll('canvas')]
-        .filter(c => c !== overlay && c.width > 500)
+        .filter(c => c !== overlay && !c.classList.contains('hud-panel-canvas') && c.width > 500)
         .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
     const menuOpen = () => {
         const m = document.getElementById('orrery-menu');
@@ -325,30 +325,34 @@
             const r = canvas.getBoundingClientRect();
             Object.assign(overlay.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
         }
+        const paused = window.isOrreryPaused && window.isOrreryPaused();
         ctx.globalCompositeOperation = 'source-over';
         ctx.clearRect(0, 0, L.W, L.H);
         if (!on || menuOpen()) { seen.clear(); return; }
-        time += dt;
+        const stepDt = paused ? 0 : dt;
+        if (!paused) time += dt;
 
-        ema += (dt - ema) * 0.05;                                                    // automatic quality control
-        qTimer += dt;
-        if (qTimer > 1) {
-            qTimer = 0;
-            if (ema > 0.026 && q > 0.5) { q = 0.5; goodTime = 0; }
-            else if (ema < 0.019 && q < 1) { goodTime += 1; if (goodTime >= 4) { q = 1; goodTime = 0; } }
+        if (!paused) {
+            ema += (dt - ema) * 0.05;                                                    // automatic quality control
+            qTimer += dt;
+            if (qTimer > 1) {
+                qTimer = 0;
+                if (ema > 0.026 && q > 0.5) { q = 0.5; goodTime = 0; }
+                else if (ema < 0.019 && q < 1) { goodTime += 1; if (goodTime >= 4) { q = 1; goodTime = 0; } }
+            }
         }
 
         const R = ringR(), t = window.tide;
-        if (t) { if (lastTide && t.state !== lastTide) tideFlip(t); lastTide = t.state; }
+        if (t && !paused) { if (lastTide && t.state !== lastTide) tideFlip(t); lastTide = t.state; }
 
         ctx.globalCompositeOperation = 'lighter';
-        drawFlash(dt, R);
-        drawAmbient(dt, R, t);
-        drawFlow(dt, R, t);
-        drawArms(dt);
-        drawOre(dt, R);
-        drawWaves(dt);
-        drawSparks(dt);
+        drawFlash(stepDt, R);
+        drawAmbient(stepDt, R, t);
+        drawFlow(stepDt, R, t);
+        drawArms(stepDt);
+        drawOre(stepDt, R);
+        drawWaves(stepDt);
+        drawSparks(stepDt);
         ctx.globalCompositeOperation = 'source-over';
         ctx.globalAlpha = 1;
     })(last);

@@ -28,8 +28,8 @@
     let canvas = null;
 
     function findCanvas() {
-        return [...document.querySelectorAll('canvas')]
-            .filter(c => c !== overlay && c.width > 500)
+        return document.getElementById('gameCanvas') || [...document.querySelectorAll('canvas')]
+            .filter(c => c !== overlay && !c.classList.contains('hud-panel-canvas') && c.id !== 'om-bg' && c.width > 500)
             .sort((a, b) => b.width * b.height - a.width * a.height)[0] || null;
     }
 
@@ -69,6 +69,7 @@
 
     // ---------- input ----------
     window.addEventListener('mousedown', ev => {
+        if (window.isOrreryPaused && window.isOrreryPaused()) return;
         if (!canvas || ev.target !== canvas || ev.button !== 0) return;
         S.mouse = toLogical(ev);
         const hit = pickArm(S.mouse);
@@ -77,13 +78,15 @@
     window.addEventListener('mousemove', ev => {
         if (!canvas) return;
         S.mouse = toLogical(ev);
-        if (ev.target === canvas && !S.drag) canvas.style.cursor = pickArm(S.mouse) >= 0 ? 'pointer' : '';
+        if (ev.target === canvas && !S.drag && !(window.isOrreryPaused && window.isOrreryPaused())) {
+            canvas.style.cursor = pickArm(S.mouse) >= 0 ? 'pointer' : '';
+        }
     });
     window.addEventListener('mouseup', () => { S.drag = false; });
 
     window.addEventListener('keydown', e => {
+        if (window.isOrreryPaused && window.isOrreryPaused()) return;
         S.keys[e.key.toLowerCase()] = true; S.keys.shift = e.shiftKey;
-        if (e.key === 'Escape') S.sel = -1;
         if (['1', '2', '3', '4', '5', '6'].includes(e.key) && arms()[+e.key - 1]) S.sel = +e.key - 1;
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.preventDefault();
     });
@@ -116,44 +119,60 @@
         if (next !== old) { c[g.ak] += next - old; S.offsets[i] = next; }
     }
 
-    // ---------- drawing ----------
+    // ---------- docked controls card ----------
+    const CW = 236, CH = 152;
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const helpCanvas = document.createElement('canvas');
+    helpCanvas.className = 'hud-panel-canvas';
+    helpCanvas.width = CW * DPR;
+    helpCanvas.height = CH * DPR;
+    const hctx = helpCanvas.getContext('2d');
+    let helpMounted = false;
+
     function drawHelp() {
-        const x = 24, y = 505, w = 290, h = 160;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.fillStyle = 'rgba(10,12,30,0.85)';
-        ctx.strokeStyle = '#d4af37';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.roundRect(0, 0, w, h, 8); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#d4af37';
-        ctx.font = 'bold 12px serif';
-        ctx.fillText('CENTRIFUGE CONTROLS', 12, 18);
-        ctx.fillStyle = '#e8dcb5';
-        ctx.font = '11px monospace';
+        hctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        hctx.clearRect(0, 0, CW, CH);
+        if (window.hudVisible === false) return;
+
+        hctx.save();
+        hctx.fillStyle = 'rgba(14,12,22,0.88)';
+        hctx.strokeStyle = '#d4af37';
+        hctx.lineWidth = 2;
+        hctx.beginPath(); hctx.roundRect(1, 0, CW - 2, CH, 8); hctx.fill(); hctx.stroke();
+        hctx.strokeStyle = 'rgba(212,175,55,0.25)';
+        hctx.lineWidth = 1;
+        hctx.beginPath(); hctx.roundRect(5, 4, CW - 10, CH - 8, 5); hctx.stroke();
+
+        hctx.fillStyle = '#d4af37';
+        hctx.font = 'bold 10px serif';
+        hctx.fillText('CENTRIFUGE CONTROLS', 12, 16);
+        hctx.fillStyle = '#e8dcb5';
+        hctx.font = '9.5px monospace';
         const lines = [
-            'Click arm / 1-3 ..... select',
-            'A D or < > .......... rotate (Shift = fine)',
-            'Drag with mouse ..... aim selected arm',
-            'Esc ................. deselect',
-            'Space / click sun ... pause   W S ... drive',
-            'R reset   T tide   G reverse arms'
+            'Click / 1-3 ... Select arm',
+            'A D / Arrows .. Turn (Shift=fine)',
+            'Drag .......... Aim selected arm',
+            'P / Space / Sun Pause / Resume',
+            'Esc ........... Pause menu',
+            'Back button ... Main Menu',
+            'W S / R / F ... Drive / Reset / Feed'
         ];
-        lines.forEach((t, k) => ctx.fillText(t, 12, 38 + k * 16));
+        lines.forEach((t, k) => hctx.fillText(t, 12, 33 + k * 14));
         const i = S.sel;
         if (i >= 0 && arms()[i]) {
             const off = S.offsets[i] || 0, frac = off / CFG.maxOffset;
             const deg = Math.round(off * 180 / Math.PI), lim = Math.round(CFG.maxOffset * 180 / Math.PI);
-            ctx.fillStyle = S.atLimit ? '#e57373' : '#4dd0e1';
-            ctx.fillText('ARM ' + (i + 1) + '  offset ' + (deg >= 0 ? '+' : '') + deg + '/' + lim + ' deg' + (S.atLimit ? '  LIMIT' : ''), 12, 148);
-            ctx.fillStyle = 'rgba(255,255,255,0.15)';
-            ctx.fillRect(220, 140, 60, 6);
-            ctx.fillStyle = ctx.fillStyle = S.atLimit ? '#e57373' : '#4dd0e1';
-            ctx.fillRect(250, 140, 30 * frac, 6);
+            hctx.fillStyle = S.atLimit ? '#e57373' : '#4dd0e1';
+            hctx.fillText('ARM ' + (i + 1) + ' ' + (deg >= 0 ? '+' : '') + deg + '/' + lim + '°' + (S.atLimit ? ' LIM' : ''), 12, 141);
+            hctx.fillStyle = 'rgba(255,255,255,0.15)';
+            hctx.fillRect(CW - 68, 134, 56, 5);
+            hctx.fillStyle = S.atLimit ? '#e57373' : '#4dd0e1';
+            hctx.fillRect(CW - 40, 134, 28 * frac, 5);
         } else {
-            ctx.fillStyle = '#9fa8b8';
-            ctx.fillText('No arm selected', 12, 148);
+            hctx.fillStyle = '#8d8466';
+            hctx.fillText('No arm selected   H: Hide HUD', 12, 141);
         }
-        ctx.restore();
+        hctx.restore();
     }
 
     function drawHighlight() {
@@ -201,6 +220,10 @@
     }
 
     function frame() {
+        if (!helpMounted) {
+            const slot = document.getElementById('hud-slot-controls');
+            if (slot) { slot.appendChild(helpCanvas); helpMounted = true; }
+        }
         if (!canvas) canvas = findCanvas();
         if (canvas) {
             const r = canvas.getBoundingClientRect();
@@ -215,7 +238,9 @@
     (function loop(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
-        update(dt);
+        if (!(window.isOrreryPaused && window.isOrreryPaused())) {
+            update(dt);
+        }
         frame();
         requestAnimationFrame(loop);
     })(last);

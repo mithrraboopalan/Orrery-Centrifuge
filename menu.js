@@ -39,6 +39,8 @@
     box-shadow:0 6px 0 #6f5209,0 0 30px rgba(245,215,110,.5),inset 0 1px 0 rgba(255,255,255,.5)}
   .om-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #6f5209}
   .om-btn.om-secondary{background:rgba(18,16,30,.8);color:#f5d76e;box-shadow:0 4px 0 #3a2d08,0 8px 24px rgba(0,0,0,.5)}
+  .om-btn-row{display:flex;gap:12px;justify-content:center;width:min(320px,80vw);margin:10px auto}
+  .om-btn-row .om-btn{flex:1;width:auto;margin:0;padding:12px 10px;font-size:14px;letter-spacing:.14em}
   .om-hint{margin-top:26px;font-size:12px;letter-spacing:.25em;color:#7c6f45;text-transform:uppercase}
   .om-h2{font-size:clamp(24px,3.4vw,42px);letter-spacing:.14em;margin:0 0 22px;color:#f5d76e;text-shadow:0 0 18px rgba(212,175,55,.4)}
   .om-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;text-align:left;margin-bottom:20px}
@@ -73,6 +75,10 @@
       <div class="om-divider"><i></i><b></b><i></i></div>
       <p class="om-sub">Command the epicycle-arm centrifuges, ride the turning tide, and sort copper, iron and gold into their collector rings.</p>
       <button class="om-btn" data-action="play">Play Game</button>
+      <div class="om-btn-row">
+        <button class="om-btn om-secondary" data-level="1">Level 1</button>
+        <button class="om-btn om-secondary" data-level="2">Level 2</button>
+      </div>
       <button class="om-btn om-secondary" data-action="how">How to Play</button>
       <button class="om-btn om-secondary" data-action="levels">Level Selection</button>
       <div class="om-hint">Press Enter to play</div>
@@ -90,9 +96,11 @@
             <span><kbd>Click</kbd> / <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>Select an arm</span>
             <span><kbd>A</kbd> <kbd>D</kbd> / <kbd>&larr;</kbd> <kbd>&rarr;</kbd></span><span>Rotate the selected arm (hold Shift for fine control)</span>
             <span><kbd>Drag</kbd></span><span>Aim the selected arm with the mouse</span>
-            <span><kbd>Space</kbd> / click the sun</span><span>Pause or resume</span>
+            <span><kbd>P</kbd> / <kbd>Space</kbd> / Sun</span><span>Pause or resume</span>
+            <span><kbd>Esc</kbd></span><span>Pause menu</span>
+            <span><kbd>Back</kbd> button</span><span>Return to Main Menu</span>
             <span><kbd>W</kbd> <kbd>S</kbd> / <kbd>Wheel</kbd></span><span>Centrifuge drive speed</span>
-            <span><kbd>R</kbd></span><span>Reset the epoch</span>
+            <span><kbd>R</kbd></span><span>Restart level</span>
             <span><kbd>T</kbd> / <kbd>G</kbd></span><span>Flip the tide / reverse arms (test keys)</span>
             <span><kbd>H</kbd> / <kbd>M</kbd></span><span>Hide HUD / open this menu</span>
           </div>
@@ -135,18 +143,33 @@
             document.body.dispatchEvent(new KeyboardEvent(t, { key, code, bubbles: true })));
     }
     function start(level) {
+        if (window.OrreryPause && window.OrreryPause.resume) {
+            window.OrreryPause.resume();
+        }
+        if (window.resetCollectorStats) window.resetCollectorStats();
+        if (window.resetRetro) window.resetRetro();
+        if (window.controlsReset) window.controlsReset();
+        if (window.fxReset) window.fxReset();
+        if (window.OrreryGame && typeof window.OrreryGame.restart === 'function') {
+            window.OrreryGame.restart();
+        }
         applyLevel(level);
         visible = false;
         root.classList.add('om-hide');
-        setTimeout(() => { if (!visible) root.style.display = 'none'; }, 500);
+        root.style.display = 'none';
+        document.body.classList.remove('hud-chrome-hidden');
         if (document.activeElement) document.activeElement.blur();
-        press('r', 'KeyR');                              // reset the epoch for a clean start
+        if (window.OrreryLayout) window.OrreryLayout.update();
         window.dispatchEvent(new CustomEvent('orrery:start', { detail: { level } }));
     }
     function openMenu() {
+        if (window.OrreryPause && window.OrreryPause.isPaused && window.OrreryPause.isPaused()) {
+            window.OrreryPause.resume();
+        }
         root.style.display = '';
         void root.offsetWidth;
         root.classList.remove('om-hide');
+        document.body.classList.add('hud-chrome-hidden');
         visible = true;
         show('main');
         cancelAnimationFrame(raf);
