@@ -1,9 +1,9 @@
 // hud.js: docked brass-and-gold HUD, responsive layout manager, Pause/Resume & Back navigation
 (function () {
-    const COL_BASE_W = 236;
+    const COL_BASE_W = 216;
     const CFG = {
         w: COL_BASE_W,
-        h: 326,
+        h: 300,
         gap: 6,
         maxLives: 3,
         mistakesPerLife: 6,
@@ -34,6 +34,11 @@
         document.getElementById('lv-fail')
     );
 
+    const isBriefingOpen = () => {
+        const mb = document.getElementById('mission-briefing');
+        return !!mb && mb.classList.contains('mb-open');
+    };
+
     // ---------- docked HUD & navigation DOM ----------
     function el(tag, id, cls) {
         const node = document.createElement(tag);
@@ -43,45 +48,40 @@
     }
 
     const navTL = el('div', 'hud-nav-tl');
+    const navRow = el('div', 'hud-nav-row', 'hud-nav-row');
     const backBtn = el('button', 'hud-back-btn');
     backBtn.type = 'button';
     backBtn.tabIndex = -1;
     backBtn.innerHTML = '&#8592; Back';
-    navTL.appendChild(backBtn);
+    navRow.appendChild(backBtn);
+
+    const titleBadge = el('div', 'hud-title-badge');
+    titleBadge.innerHTML = '<div class="htb-main">ORRERY CENTRIFUGE</div><div class="htb-sub">Celestial Mechanics</div>';
+    navTL.append(navRow, titleBadge);
 
     const pauseBtn = el('button', 'hud-pause-btn');
     pauseBtn.type = 'button';
     pauseBtn.tabIndex = -1;
     pauseBtn.textContent = 'Pause';
 
-    const colTL = el('div', 'hud-col', '');
-    colTL.id = 'hud-col-tl';
-    const slotArms = el('div', 'hud-slot');
-    slotArms.id = 'hud-slot-arms';
-    const slotDiff = el('div', 'hud-slot');
-    slotDiff.id = 'hud-slot-difficulty';
+    const colTL = el('div', 'hud-col-tl', 'hud-col');
+    const slotArms = el('div', 'hud-slot-arms', 'hud-slot');
+    const slotDiff = el('div', 'hud-slot-difficulty', 'hud-slot');
     colTL.append(slotArms, slotDiff);
 
-    const colBL = el('div', 'hud-col');
-    colBL.id = 'hud-col-bl';
-    const slotControls = el('div', 'hud-slot');
-    slotControls.id = 'hud-slot-controls';
+    const colBL = el('div', 'hud-col-bl', 'hud-col');
+    const slotControls = el('div', 'hud-slot-controls', 'hud-slot');
     colBL.appendChild(slotControls);
 
-    const colTR = el('div', 'hud-col');
-    colTR.id = 'hud-col-tr';
-    const slotStatus = el('div', 'hud-slot');
-    slotStatus.id = 'hud-slot-status';
+    const colTR = el('div', 'hud-col-tr', 'hud-col');
+    const slotStatus = el('div', 'hud-slot-status', 'hud-slot');
     colTR.appendChild(slotStatus);
 
-    const colBR = el('div', 'hud-col');
-    colBR.id = 'hud-col-br';
-    const slotGoals = el('div', 'hud-slot');
-    slotGoals.id = 'hud-slot-goals';
+    const colBR = el('div', 'hud-col-br', 'hud-col');
+    const slotGoals = el('div', 'hud-slot-goals', 'hud-slot');
     colBR.appendChild(slotGoals);
 
-    const pauseOverlay = el('div', 'pause-overlay');
-    pauseOverlay.id = 'pause-overlay';
+    const pauseOverlay = el('div', 'pause-overlay', 'pause-overlay');
     pauseOverlay.setAttribute('role', 'dialog');
     pauseOverlay.setAttribute('aria-modal', 'true');
     pauseOverlay.setAttribute('aria-label', 'Game Paused');
@@ -109,27 +109,27 @@
     document.body.append(navTL, pauseBtn, colTL, colBL, colTR, colBR, pauseOverlay);
 
     // ---------- responsive layout coordinator ----------
-    const layoutMetrics = { colW: COL_BASE_W, margin: 16, sideGap: 28, canvasW: 792, canvasH: 445 };
+    const layoutMetrics = { colW: COL_BASE_W, margin: 14, sideGap: 28, canvasW: 836, canvasH: 470 };
 
     function updateLayout() {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        let margin = vw < 760 || vh < 600 ? 10 : 16;
-        let sideGap = vw < 820 ? 16 : 28;
+        let margin = vw < 760 || vh < 600 ? 12 : 14;
+        let sideGap = vw < 820 ? 24 : 28;
         let colW = COL_BASE_W;
 
         if (vw < 760) {
-            colW = Math.max(126, Math.floor(vw * 0.21));
+            colW = Math.max(122, Math.floor(vw * 0.21));
         } else if (vw < 980) {
-            colW = 186;
+            colW = 176;
         } else if (vw < 1180) {
-            colW = 214;
+            colW = 200;
         }
 
-        // Prevent top-right and bottom-right columns from touching on short viewports
-        const maxColHeightFrac = (vh - margin * 2 - 14) / 536;
+        // Prevent top and bottom corner stacks from colliding on short viewports
+        const maxColHeightFrac = (vh - margin * 2 - 12) / 512;
         if (maxColHeightFrac < 1) {
-            colW = Math.max(120, Math.min(colW, Math.floor(COL_BASE_W * maxColHeightFrac)));
+            colW = Math.max(118, Math.min(colW, Math.floor(COL_BASE_W * maxColHeightFrac)));
         }
 
         document.documentElement.style.setProperty('--hud-margin', margin + 'px');
@@ -137,7 +137,7 @@
 
         const stage = document.querySelector('.stage');
         const shell = document.querySelector('.canvas-shell');
-        const topReserve = vw < 900 ? 48 : 56;
+        const topReserve = vw < 900 ? 48 : 52;
         const bottomReserve = margin;
         const sideReserve = margin + colW + sideGap;
 
@@ -196,7 +196,9 @@
         pauseBtn.classList.toggle('is-paused', P.paused);
         pauseBtn.setAttribute('aria-pressed', String(P.paused));
 
-        if (P.paused && !hideChrome) {
+        const briefOpen = isBriefingOpen();
+
+        if (P.paused && !hideChrome && !briefOpen) {
             pauseOverlay.classList.add('po-open');
             const mainView = pauseOverlay.querySelector('[data-po-view="main"]');
             const confirmView = pauseOverlay.querySelector('[data-po-view="confirm"]');
@@ -233,13 +235,14 @@
     }
 
     function togglePause() {
-        if (isMenuOpen() || isEndScreenOpen()) return;
+        if (isMenuOpen() || isEndScreenOpen() || isBriefingOpen()) return;
         if (P.paused) resume();
         else pause();
     }
 
     function requestBack() {
         if (isMenuOpen() || isEndScreenOpen()) return;
+        if (window.dismissBriefing) window.dismissBriefing();
         pause({ confirm: true });
     }
 
@@ -284,7 +287,7 @@
         leaveToMenu,
         isPaused: () => P.paused,
     };
-    window.isOrreryPaused = () => P.paused || isMenuOpen() || isEndScreenOpen();
+    window.isOrreryPaused = () => P.paused || isMenuOpen() || isEndScreenOpen() || isBriefingOpen();
     window.restartCurrentLevel = restartCurrentLevel;
 
     // Button listeners (prevent focus stealing so Space/Enter stay clean)
@@ -307,22 +310,25 @@
 
     // Global keyboard controls for Pause, Esc, Restart (R), and Hide HUD (H)
     window.addEventListener('keydown', e => {
-        if (e.isTrusted === false) return;
         if (isMenuOpen()) return;
 
         const key = e.key;
         const lower = key.toLowerCase();
 
-        // R restarts cleanly from every active / paused / endscreen state
+        // R restarts cleanly from every active / paused / briefing state
         if (lower === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            if (e.isTrusted === false) return;
             if (isEndScreenOpen()) return; // endscreen.js handles R directly
             e.preventDefault();
             e.stopImmediatePropagation();
-            if (!e.repeat) restartCurrentLevel();
+            if (!e.repeat) {
+                if (window.dismissBriefing) window.dismissBriefing();
+                restartCurrentLevel();
+            }
             return;
         }
 
-        if (isEndScreenOpen()) return;
+        if (isEndScreenOpen() || isBriefingOpen()) return;
 
         if (key === ' ' || e.code === 'Space' || lower === 'p' || key === 'Escape') {
             e.preventDefault();
@@ -413,61 +419,60 @@
     }
 
     function drawLevel(c, y, s, dt) {
-        const h = 52;
+        const h = 48;
         panel(c, y, h);
         shownScore += (s.score - shownScore) * Math.min(1, dt * 6);
         if (Math.abs(s.score - shownScore) < 0.5) shownScore = s.score;
         c.save(); c.translate(0, y);
-        label(c, 'LEVEL', 12, 15);
-        label(c, 'SCORE', CFG.w - 12, 15, 'right');
+        label(c, 'LEVEL', 10, 14);
+        label(c, 'SCORE', CFG.w - 10, 14, 'right');
         c.fillStyle = COL.goldHi; c.textAlign = 'left';
-        c.font = 'bold 22px serif';
-        c.fillText(String(window.gameLevel), 12, 42);
-        c.textAlign = 'right'; c.font = 'bold 18px monospace';
-        c.fillText(String(Math.round(shownScore)).padStart(6, '0'), CFG.w - 12, 41);
+        c.font = 'bold 20px serif';
+        c.fillText(String(window.gameLevel), 10, 39);
+        c.textAlign = 'right'; c.font = 'bold 17px monospace';
+        c.fillText(String(Math.round(shownScore)).padStart(6, '0'), CFG.w - 10, 38);
         c.restore();
         return h;
     }
 
     function drawTide(c, y, dt, paused) {
         const t = window.tide;
-        const h = 88;
+        const h = 80;
         if (!t) return h;
         const ebb = t.state === 'EBB', col = ebb ? COL.ebb : COL.flood;
         if (!paused) spin += t.dir * dt * 2;
         panel(c, y, h, col, 5 + 12 * t.flash);
         c.save(); c.translate(0, y);
 
-        label(c, 'TIDE', 12, 15);
-        c.textAlign = 'right'; c.fillStyle = col; c.font = 'bold 11px monospace';
-        c.fillText(Math.max(0, t.timer).toFixed(1) + 's', CFG.w - 12, 15);
+        label(c, 'TIDE', 10, 14);
+        c.textAlign = 'right'; c.fillStyle = col; c.font = 'bold 10.5px monospace';
+        c.fillText(Math.max(0, t.timer).toFixed(1) + 's', CFG.w - 10, 14);
 
         c.textAlign = 'left';
         c.shadowColor = col; c.shadowBlur = 8 + 12 * t.flash;
-        c.fillStyle = col; c.font = 'bold 24px serif';
-        c.fillText(t.state, 12, 40);
+        c.fillStyle = col; c.font = 'bold 21px serif';
+        c.fillText(t.state, 10, 37);
         c.shadowBlur = 0;
-        c.font = '9.5px monospace'; c.fillStyle = COL.text;
-        c.fillText(ebb ? 'current: clockwise' : 'current: counter-clockwise', 12, 55);
+        c.font = '9px monospace'; c.fillStyle = COL.text;
+        c.fillText(ebb ? 'current: clockwise' : 'current: counter-clockwise', 10, 50);
 
-        circArrow(c, CFG.w - 28, 35, 12, spin, t.dir >= 0 ? 1 : -1, col);
+        circArrow(c, CFG.w - 25, 32, 11, spin, t.dir >= 0 ? 1 : -1, col);
 
-        c.strokeStyle = col; c.lineWidth = 1.8; c.globalAlpha = 0.9;
+        c.strokeStyle = col; c.lineWidth = 1.6; c.globalAlpha = 0.9;
         c.beginPath();
-        for (let x = 0; x <= CFG.w - 24; x += 3) {
-            const yy = 66 + 3.5 * Math.sin(x / 9 - spin * 2);
-            x ? c.lineTo(12 + x, yy) : c.moveTo(12 + x, yy);
+        for (let x = 0; x <= CFG.w - 20; x += 3) {
+            const yy = 60 + 3 * Math.sin(x / 9 - spin * 2);
+            x ? c.lineTo(10 + x, yy) : c.moveTo(10 + x, yy);
         }
         c.stroke();
 
         c.globalAlpha = t.timer < 3 ? 0.55 + 0.45 * Math.sin(tAcc * 12) : 1;
         const frac = clamp(t.timer / t.interval, 0, 1);
-        c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(12, 76, CFG.w - 24, 5);
-        c.fillStyle = col; c.fillRect(12, 76, (CFG.w - 24) * frac, 5);
+        c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(10, 69, CFG.w - 20, 4.5);
+        c.fillStyle = col; c.fillRect(10, 69, (CFG.w - 20) * frac, 4.5);
         c.globalAlpha = 1;
 
         if (t.flash > 0) {
-            const g = (1 - t.flash) * 8;
             c.globalAlpha = t.flash; c.strokeStyle = col; c.lineWidth = 2.5;
             c.beginPath(); c.roundRect(1, 0, CFG.w - 2, h, 8); c.stroke();
         }
@@ -476,57 +481,57 @@
     }
 
     function drawOre(c, y, s, dt) {
-        const h = 88;
+        const h = 80;
         panel(c, y, h);
         c.save(); c.translate(0, y);
-        label(c, 'ORE', 12, 15);
-        label(c, 'IN PLAY ' + s.inPlay + '/' + s.total, CFG.w - 12, 15, 'right');
+        label(c, 'ORE', 10, 14);
+        label(c, 'IN PLAY ' + s.inPlay + '/' + s.total, CFG.w - 10, 14, 'right');
         const frac = s.total ? s.collected / s.total : 0;
-        c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(12, 23, CFG.w - 24, 5);
-        c.fillStyle = COL.gold; c.fillRect(12, 23, (CFG.w - 24) * frac, 5);
+        c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(10, 21, CFG.w - 20, 4.5);
+        c.fillStyle = COL.gold; c.fillRect(10, 21, (CFG.w - 20) * frac, 4.5);
 
         ['Cu', 'Fe', 'Au'].forEach((k, i) => {
             if (s.counts[k] > prevCounts[k]) chipFlash[k] = 1;
             prevCounts[k] = s.counts[k];
             const f = chipFlash[k]; chipFlash[k] = Math.max(0, f - dt * 2);
-            const x = 11 + i * 73;
+            const x = 10 + i * 67;
             c.save();
-            c.shadowColor = COL[k]; c.shadowBlur = 14 * f;
+            c.shadowColor = COL[k]; c.shadowBlur = 12 * f;
             c.fillStyle = 'rgba(255,255,255,' + (0.04 + 0.12 * f) + ')';
-            c.strokeStyle = COL[k]; c.lineWidth = 1.5 + 1.5 * f;
-            c.beginPath(); c.roundRect(x, 35, 68, 44, 6); c.fill(); c.stroke();
+            c.strokeStyle = COL[k]; c.lineWidth = 1.4 + 1.4 * f;
+            c.beginPath(); c.roundRect(x, 31, 62, 41, 6); c.fill(); c.stroke();
             c.restore();
             c.textAlign = 'center';
-            c.fillStyle = COL[k]; c.font = 'bold 10.5px monospace';
-            c.fillText(k, x + 34, 50);
-            c.fillStyle = COL.text; c.font = 'bold 18px monospace';
-            c.fillText(String(s.counts[k]), x + 34, 72);
+            c.fillStyle = COL[k]; c.font = 'bold 10px monospace';
+            c.fillText(k, x + 31, 45);
+            c.fillStyle = COL.text; c.font = 'bold 17px monospace';
+            c.fillText(String(s.counts[k]), x + 31, 65);
         });
         c.restore();
         return h;
     }
 
     function drawLives(c, y, s) {
-        const h = 62, danger = s.lives <= 1;
+        const h = 58, danger = s.lives <= 1;
         panel(c, y, h, danger ? COL.danger : COL.gold, danger ? 8 + 6 * Math.sin(tAcc * 6) : 0);
         c.save(); c.translate(0, y);
-        label(c, 'LIVES', 12, 15);
+        label(c, 'LIVES', 10, 14);
         const m = s.lives === 0 ? CFG.mistakesPerLife : s.mistakes % CFG.mistakesPerLife;
-        c.textAlign = 'right'; c.font = 'bold 9.5px monospace';
+        c.textAlign = 'right'; c.font = 'bold 9px monospace';
         c.fillStyle = s.lives === 0 ? COL.danger : COL.text;
-        c.fillText(s.lives === 0 ? 'MECHANISM JAMMED' : 'MISTAKES ' + m + '/' + CFG.mistakesPerLife, CFG.w - 12, 15);
+        c.fillText(s.lives === 0 ? 'MECHANISM JAMMED' : 'MISTAKES ' + m + '/' + CFG.mistakesPerLife, CFG.w - 10, 14);
         for (let i = 0; i < CFG.maxLives; i++) {
-            const gx = 24 + i * 30, gy = 33;
-            gearPath(c, gx, gy, 10, 10);
+            const gx = 22 + i * 28, gy = 31;
+            gearPath(c, gx, gy, 9, 10);
             if (i < s.lives) { c.fillStyle = COL.gold; c.fill(); c.strokeStyle = COL.goldHi; }
             else { c.strokeStyle = COL.dim; }
             c.lineWidth = 1.4; c.stroke();
-            c.beginPath(); c.arc(gx, gy, 3, 0, Math.PI * 2);
+            c.beginPath(); c.arc(gx, gy, 2.8, 0, Math.PI * 2);
             c.fillStyle = COL.bg; c.fill();
         }
-        c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(12, 49, CFG.w - 24, 5);
+        c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(10, 46, CFG.w - 20, 4.5);
         c.fillStyle = m >= CFG.mistakesPerLife - 1 ? COL.danger : COL.flood;
-        c.fillRect(12, 49, (CFG.w - 24) * (m / CFG.mistakesPerLife), 5);
+        c.fillRect(10, 46, (CFG.w - 20) * (m / CFG.mistakesPerLife), 4.5);
         c.restore();
         return h;
     }

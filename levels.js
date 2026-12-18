@@ -7,7 +7,7 @@
         mistakesPerLife: 12,                 // forgiving (Level 2 returns to 6)
         targets: { Cu: 5, Fe: 5, Au: 3 },    // ore needed to clear Level 1
         stepTimeout: 30,                     // seconds before a tip moves on by itself
-        card: { w: 236, h: 202 }
+        card: { w: 216, h: 192 }
     };
     const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold' };
     const COL = {
@@ -212,34 +212,34 @@
         cc.strokeStyle = 'rgba(212,175,55,0.25)'; cc.lineWidth = 1;
         cc.beginPath(); cc.roundRect(5, 4, w - 10, h - 8, 5); cc.stroke();
 
-        cc.fillStyle = COL.gold; cc.font = 'bold 10px serif'; cc.textAlign = 'left';
-        cc.fillText('LEVEL 1 · TUTORIAL ROOM', 12, 16);
+        cc.fillStyle = COL.gold; cc.font = 'bold 9.5px serif'; cc.textAlign = 'left';
+        cc.fillText('LEVEL 1 · TUTORIAL ROOM', 10, 15);
 
         Object.keys(CFG.targets).forEach((k, i) => {
-            const ry = 35 + i * 17, need = CFG.targets[k], have = Math.min(cnt[k], need), ok = cnt[k] >= need;
-            cc.fillStyle = ok ? COL.ok : COL[k]; cc.font = 'bold 10.5px monospace'; cc.textAlign = 'left';
-            cc.fillText((ok ? '\u2713 ' : '\u2022 ') + NAMES[k], 12, ry);
-            cc.fillStyle = 'rgba(255,255,255,0.15)'; cc.fillRect(88, ry - 7, 94, 6);
-            cc.fillStyle = ok ? COL.ok : COL[k]; cc.fillRect(88, ry - 7, 94 * have / need, 6);
+            const ry = 33 + i * 16, need = CFG.targets[k], have = Math.min(cnt[k], need), ok = cnt[k] >= need;
+            cc.fillStyle = ok ? COL.ok : COL[k]; cc.font = 'bold 10px monospace'; cc.textAlign = 'left';
+            cc.fillText((ok ? '\u2713 ' : '\u2022 ') + NAMES[k], 10, ry);
+            cc.fillStyle = 'rgba(255,255,255,0.15)'; cc.fillRect(82, ry - 6.5, 84, 5.5);
+            cc.fillStyle = ok ? COL.ok : COL[k]; cc.fillRect(82, ry - 6.5, 84 * have / need, 5.5);
             cc.textAlign = 'right'; cc.fillStyle = COL.text;
-            cc.fillText(have + '/' + need, w - 12, ry);
+            cc.fillText(have + '/' + need, w - 10, ry);
         });
 
         cc.strokeStyle = 'rgba(212,175,55,0.35)';
-        cc.beginPath(); cc.moveTo(12, 86); cc.lineTo(w - 12, 86); cc.stroke();
+        cc.beginPath(); cc.moveTo(10, 81); cc.lineTo(w - 10, 81); cc.stroke();
 
         const st = STEPS[S.step];
-        cc.textAlign = 'left'; cc.fillStyle = COL.goldHi; cc.font = 'bold 10.5px serif';
-        cc.fillText(st.title, 12, 102);
-        cc.fillStyle = COL.text; cc.font = '10px monospace';
-        wrapText(cc, st.text, 12, 118, w - 24, 13);
+        cc.textAlign = 'left'; cc.fillStyle = COL.goldHi; cc.font = 'bold 10px serif';
+        cc.fillText(st.title, 10, 96);
+        cc.fillStyle = COL.text; cc.font = '9.5px monospace';
+        wrapText(cc, st.text, 10, 111, w - 20, 12.5);
 
         for (let i = 0; i < STEPS.length; i++) {
             cc.fillStyle = i <= S.step ? COL.gold : 'rgba(255,255,255,0.2)';
-            cc.beginPath(); cc.arc(18 + i * 14, h - 14, 3.5, 0, Math.PI * 2); cc.fill();
+            cc.beginPath(); cc.arc(16 + i * 13, h - 13, 3.2, 0, Math.PI * 2); cc.fill();
         }
         cc.textAlign = 'right'; cc.fillStyle = COL.dim; cc.font = '9px monospace';
-        cc.fillText('N = next tip', w - 12, h - 11);
+        cc.fillText('N = next tip', w - 10, h - 10);
         cc.restore();
     }
 

@@ -51,8 +51,8 @@ class RetrogradeSystem {
         this.arms.forEach(a => { a.dir *= -1; a.timer = a.interval; a.flash = 1; });
     }
 
-    drawHud(ctx, x, y, w = 236) {
-        const rowH = 22, h = 26 + this.arms.length * rowH + 4;
+    drawHud(ctx, x, y, w = 216) {
+        const rowH = 20, h = 24 + this.arms.length * rowH + 4;
         ctx.save();
         ctx.translate(x, y);
         ctx.fillStyle = 'rgba(14,12,22,0.88)';
@@ -69,31 +69,31 @@ class RetrogradeSystem {
         ctx.stroke();
 
         ctx.fillStyle = '#d4af37';
-        ctx.font = 'bold 10px serif';
-        ctx.fillText('PLANETARY ARMS', 12, 16);
+        ctx.font = 'bold 9.5px serif';
+        ctx.fillText('PLANETARY ARMS', 10, 15);
 
         this.arms.forEach((a, i) => {
-            const ry = 24 + i * rowH + rowH / 2;
+            const ry = 22 + i * rowH + rowH / 2;
             const st = a.status;
             const col = st === 'RETROGRADE' ? '#ffb74d' : st === 'PROGRADE' ? '#81c784'
                 : st === 'STOPPED' ? '#e57373' : '#fff176';
-            this._arrow(ctx, 20, ry, 7, a, col);
+            this._arrow(ctx, 18, ry, 6.5, a, col);
             ctx.fillStyle = '#e8dcb5';
-            ctx.font = '10px monospace';
-            ctx.fillText(a.name, 34, ry + 3);
+            ctx.font = '9.5px monospace';
+            ctx.fillText(a.name, 31, ry + 3);
             ctx.fillStyle = col;
-            ctx.fillText(st, 92, ry + 3);
+            ctx.fillText(st, 85, ry + 3);
             // speed bar
-            const bw = 42, ratio = Math.min(1, Math.abs(a.omega) / a.baseSpeed);
+            const bw = 36, ratio = Math.min(1, Math.abs(a.omega) / a.baseSpeed);
             ctx.fillStyle = 'rgba(255,255,255,0.15)';
-            ctx.fillRect(w - bw - 12, ry - 3, bw, 5);
+            ctx.fillRect(w - bw - 10, ry - 2.5, bw, 4.5);
             ctx.fillStyle = col;
-            ctx.fillRect(w - bw - 12, ry - 3, bw * ratio, 5);
+            ctx.fillRect(w - bw - 10, ry - 2.5, bw * ratio, 4.5);
             if (a.flash > 0) {
                 ctx.globalAlpha = a.flash;
                 ctx.strokeStyle = col;
                 ctx.lineWidth = 2;
-                ctx.strokeRect(5, ry - 10, w - 10, 20);
+                ctx.strokeRect(5, ry - 9, w - 10, 18);
                 ctx.globalAlpha = 1;
             }
         });
@@ -150,7 +150,7 @@ window.resetRetro = () => {
 
 // Docked HUD overlay mounted into #hud-slot-arms
 (function () {
-    const W = 236, H = 96;
+    const W = 216, H = 88;
     const DPR = Math.min(window.devicePixelRatio || 1, 2);
     const hud = document.createElement('canvas');
     hud.className = 'hud-panel-canvas';

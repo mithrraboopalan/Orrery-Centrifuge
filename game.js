@@ -2935,8 +2935,6 @@
       ctx.save();
       this._drawCornerFiligree(ctx, w, h);
       if (window.hudVisible !== false) {
-        this._drawTitlePlate(ctx);
-        this._drawOreAssayPlate(ctx, oreSystem);
         this._drawTelemetryPlate(ctx, w, gameState, orrery, centrifuges);
         this._drawControlsHint(ctx, w, h, gameState);
       }

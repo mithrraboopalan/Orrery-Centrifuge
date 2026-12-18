@@ -163,6 +163,7 @@
         window.dispatchEvent(new CustomEvent('orrery:start', { detail: { level } }));
     }
     function openMenu() {
+        if (window.dismissBriefing) window.dismissBriefing();
         if (window.OrreryPause && window.OrreryPause.isPaused && window.OrreryPause.isPaused()) {
             window.OrreryPause.resume();
         }

@@ -120,7 +120,7 @@
     }
 
     // ---------- docked controls card ----------
-    const CW = 236, CH = 152;
+    const CW = 216, CH = 144;
     const DPR = Math.min(window.devicePixelRatio || 1, 2);
     const helpCanvas = document.createElement('canvas');
     helpCanvas.className = 'hud-panel-canvas';
@@ -144,33 +144,33 @@
         hctx.beginPath(); hctx.roundRect(5, 4, CW - 10, CH - 8, 5); hctx.stroke();
 
         hctx.fillStyle = '#d4af37';
-        hctx.font = 'bold 10px serif';
-        hctx.fillText('CENTRIFUGE CONTROLS', 12, 16);
+        hctx.font = 'bold 9.5px serif';
+        hctx.fillText('CENTRIFUGE CONTROLS', 10, 15);
         hctx.fillStyle = '#e8dcb5';
-        hctx.font = '9.5px monospace';
+        hctx.font = '9px monospace';
         const lines = [
-            'Click / 1-3 ... Select arm',
-            'A D / Arrows .. Turn (Shift=fine)',
-            'Drag .......... Aim selected arm',
-            'P / Space / Sun Pause / Resume',
-            'Esc ........... Pause menu',
-            'Back button ... Main Menu',
-            'W S / R / F ... Drive / Reset / Feed'
+            'Click / 1-3 .. Select arm',
+            'A D / Arrows . Turn (Shift=fine)',
+            'Drag ......... Aim selected arm',
+            'P / Space .... Pause / Resume',
+            'Esc .......... Pause menu',
+            'Back button .. Main Menu',
+            'W S / R / F .. Drive/Reset/Feed'
         ];
-        lines.forEach((t, k) => hctx.fillText(t, 12, 33 + k * 14));
+        lines.forEach((t, k) => hctx.fillText(t, 10, 31 + k * 13.5));
         const i = S.sel;
         if (i >= 0 && arms()[i]) {
             const off = S.offsets[i] || 0, frac = off / CFG.maxOffset;
             const deg = Math.round(off * 180 / Math.PI), lim = Math.round(CFG.maxOffset * 180 / Math.PI);
             hctx.fillStyle = S.atLimit ? '#e57373' : '#4dd0e1';
-            hctx.fillText('ARM ' + (i + 1) + ' ' + (deg >= 0 ? '+' : '') + deg + '/' + lim + '°' + (S.atLimit ? ' LIM' : ''), 12, 141);
+            hctx.fillText('ARM ' + (i + 1) + ' ' + (deg >= 0 ? '+' : '') + deg + '/' + lim + '°' + (S.atLimit ? ' LIM' : ''), 10, 134);
             hctx.fillStyle = 'rgba(255,255,255,0.15)';
-            hctx.fillRect(CW - 68, 134, 56, 5);
+            hctx.fillRect(CW - 60, 127, 50, 4.5);
             hctx.fillStyle = S.atLimit ? '#e57373' : '#4dd0e1';
-            hctx.fillRect(CW - 40, 134, 28 * frac, 5);
+            hctx.fillRect(CW - 35, 127, 25 * frac, 4.5);
         } else {
             hctx.fillStyle = '#8d8466';
-            hctx.fillText('No arm selected   H: Hide HUD', 12, 141);
+            hctx.fillText('No arm selected · H: Hide HUD', 10, 134);
         }
         hctx.restore();
     }

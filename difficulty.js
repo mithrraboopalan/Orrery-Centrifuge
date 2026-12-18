@@ -2,7 +2,7 @@
 (function () {
     const L = { W: 1280, H: 720 };
     const CX = 640, CY = 360;
-    const CARD = { w: 236, h: 136 };   // docked status card dimensions (top-left column)
+    const CARD = { w: 216, h: 126 };   // docked status card dimensions (top-left column)
 
     // ---------- one table to tune both levels ----------
     const LEVELS = {
@@ -54,11 +54,11 @@
     // ---------- apply a level's difficulty ----------
     function apply(n) {
         const cfg = LEVELS[n];
-        if (!cfg) { S.active = false; return; }
+        if (!cfg) { S.active = false; closeBriefing(); return; }
         removeFail();
         Object.assign(S, {
-            level: n, cfg, active: true, over: false, failed: false, paused: false,
-            left: cfg.time, time: 0, brief: 7, idle: 0, lastSig: null
+            level: n, cfg, active: true, over: false, failed: false, paused: true,
+            left: cfg.time, time: 0, brief: 0, idle: 0, lastSig: null
         });
         S.base = mistakesNow();
         const t = window.tide;
@@ -77,9 +77,11 @@
             a.timer = a.interval;
         });
         if (window.hudCfg) { window.hudCfg.maxLives = cfg.lives; window.hudCfg.mistakesPerLife = cfg.mistakesPerLife; }
+        showBriefing(n, cfg);
     }
     window.addEventListener('orrery:start', e => {
         const n = (e.detail && e.detail.level) || 1;
+        closeBriefing();
         setTimeout(() => apply(n), 450);              // after levels.js and level2.js finished their setup
     });
 
@@ -233,36 +235,36 @@
         dc.strokeStyle = 'rgba(212,175,55,0.25)'; dc.lineWidth = 1;
         dc.beginPath(); dc.roundRect(5, 4, w - 10, h - 8, 5); dc.stroke();
 
-        dc.textAlign = 'left'; dc.font = 'bold 10px serif'; dc.fillStyle = cfg.color;
-        dc.fillText('LEVEL ' + S.level + ' · ' + cfg.name, 12, 16);
+        dc.textAlign = 'left'; dc.font = 'bold 9.5px serif'; dc.fillStyle = cfg.color;
+        dc.fillText('LEVEL ' + S.level + ' · ' + cfg.name, 10, 15);
 
-        dc.fillStyle = '#d4af37'; dc.font = 'bold 9.5px serif'; dc.fillText('TIME LEFT', 12, 36);
-        dc.textAlign = 'right'; dc.font = 'bold 18px monospace';
+        dc.fillStyle = '#d4af37'; dc.font = 'bold 9px serif'; dc.fillText('TIME LEFT', 10, 33);
+        dc.textAlign = 'right'; dc.font = 'bold 16px monospace';
         dc.globalAlpha = lowTime && !S.over ? blink : 1;
         dc.fillStyle = lowTime ? '#ef5350' : '#f5d76e';
-        dc.fillText(fmt(S.left), w - 12, 38);
+        dc.fillText(fmt(S.left), w - 10, 34);
         dc.globalAlpha = 1;
-        bar(dc, 12, 45, w - 24, S.left / cfg.time, lowTime ? '#ef5350' : '#d4af37');
+        bar(dc, 10, 41, w - 20, S.left / cfg.time, lowTime ? '#ef5350' : '#d4af37');
 
-        dc.textAlign = 'left'; dc.fillStyle = '#d4af37'; dc.font = 'bold 9.5px serif'; dc.fillText('MISTAKES', 12, 68);
-        dc.textAlign = 'right'; dc.font = 'bold 12px monospace'; dc.fillStyle = hot ? '#ef5350' : '#e8dcb5';
-        dc.fillText(Math.min(used, max) + ' / ' + max, w - 12, 69);
-        bar(dc, 12, 76, w - 24, used / max, hot ? '#ef5350' : '#ffb74d');
+        dc.textAlign = 'left'; dc.fillStyle = '#d4af37'; dc.font = 'bold 9px serif'; dc.fillText('MISTAKES', 10, 62);
+        dc.textAlign = 'right'; dc.font = 'bold 11px monospace'; dc.fillStyle = hot ? '#ef5350' : '#e8dcb5';
+        dc.fillText(Math.min(used, max) + ' / ' + max, w - 10, 63);
+        bar(dc, 10, 69, w - 20, used / max, hot ? '#ef5350' : '#ffb74d');
 
-        dc.textAlign = 'left'; dc.font = '9.5px monospace'; dc.fillStyle = '#cbbf94';
-        dc.fillText('Tide ' + cfg.tideInterval + 's · ' + currentLabel(cfg.tideStrength) + ' current', 12, 99);
-        dc.fillText('Ore cap ' + cfg.maxInPlay + ' · ' + (cfg.reverse ? 'arms reverse' : 'steady arms'), 12, 113);
+        dc.textAlign = 'left'; dc.font = '9px monospace'; dc.fillStyle = '#cbbf94';
+        dc.fillText('Tide ' + cfg.tideInterval + 's · ' + currentLabel(cfg.tideStrength) + ' current', 10, 91);
+        dc.fillText('Ore cap ' + cfg.maxInPlay + ' · ' + (cfg.reverse ? 'arms reverse' : 'steady arms'), 10, 104);
 
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
-        if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 12, 127); }
-        else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 12, 127); dc.globalAlpha = 1; }
+        if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 10, 117); }
+        else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 10, 117); dc.globalAlpha = 1; }
         dc.restore();
     }
 
     function briefLines(cfg) {
         return [
-            'Time limit:  ' + fmt(cfg.time),
-            'Mistakes allowed:  ' + cfg.lives * cfg.mistakesPerLife + '  (wrong ore in a collector)',
+            'Time limit: ' + fmt(cfg.time),
+            'Mistakes allowed: ' + cfg.lives * cfg.mistakesPerLife + ' (wrong ore in a collector)',
             'Tide flips every ' + cfg.tideInterval + 's, ' + currentLabel(cfg.tideStrength).toLowerCase() + ' current',
             cfg.turbulence ? 'Ore wobbles and pulses, so it is harder to predict' : 'Ore moves smoothly and predictably',
             'Up to ' + cfg.maxInPlay + ' ore in play',
@@ -270,21 +272,65 @@
         ];
     }
 
-    function drawBrief(dt) {
-        S.brief -= dt;
-        if (S.brief <= 0) return;
-        const cfg = S.cfg, lines = briefLines(cfg), w = 430, h = 56 + lines.length * 20;
-        c.save();
-        c.globalAlpha = Math.min(1, S.brief) * 0.95;
-        c.translate(CX - w / 2, 392);
-        c.fillStyle = 'rgba(10,10,24,0.9)'; c.strokeStyle = cfg.color; c.lineWidth = 2;
-        c.beginPath(); c.roundRect(0, 0, w, h, 10); c.fill(); c.stroke();
-        c.textAlign = 'center'; c.fillStyle = cfg.color; c.font = 'bold 14px serif';
-        c.fillText('MISSION BRIEFING  -  ' + cfg.name, w / 2, 26);
-        c.textAlign = 'left'; c.fillStyle = '#e8dcb5'; c.font = '12px monospace';
-        lines.forEach((t, i) => c.fillText('\u2022 ' + t, 22, 52 + i * 20));
-        c.restore();
+    // ---------- dismissible Mission Briefing modal card (pauses game until OK / Start) ----------
+    const briefEl = document.createElement('div');
+    briefEl.id = 'mission-briefing';
+    briefEl.setAttribute('role', 'dialog');
+    briefEl.setAttribute('aria-modal', 'true');
+    briefEl.setAttribute('aria-label', 'Mission Briefing');
+    briefEl.innerHTML = `
+      <div class="mb-card">
+        <div class="mb-eyebrow">MISSION BRIEFING</div>
+        <h2 class="mb-title" id="mb-title"></h2>
+        <ul class="mb-list" id="mb-list"></ul>
+        <button type="button" class="mb-btn" id="mb-start-btn">Start</button>
+        <div class="mb-hint">Enter / Space = Start Level</div>
+      </div>`;
+    document.body.appendChild(briefEl);
+
+    function showBriefing(level, cfg) {
+        if (menuOpen() || S.over) return;
+        const titleEl = briefEl.querySelector('#mb-title');
+        const listEl = briefEl.querySelector('#mb-list');
+        if (titleEl) {
+            titleEl.textContent = 'LEVEL ' + level + ' · ' + cfg.name;
+            titleEl.style.color = cfg.color;
+        }
+        if (listEl) {
+            listEl.innerHTML = briefLines(cfg).map(line => '<li>' + line + '</li>').join('');
+        }
+        briefEl.classList.add('mb-open');
+        const btn = briefEl.querySelector('#mb-start-btn');
+        if (btn) btn.focus({ preventScroll: true });
     }
+
+    function closeBriefing() {
+        if (!briefEl.classList.contains('mb-open')) return;
+        briefEl.classList.remove('mb-open');
+        S.paused = false;
+        S.lastSig = null;
+        S.idle = 0;
+        const btn = briefEl.querySelector('#mb-start-btn');
+        if (btn && document.activeElement === btn) btn.blur();
+    }
+
+    window.dismissBriefing = closeBriefing;
+
+    briefEl.addEventListener('click', e => {
+        if (e.target.closest('#mb-start-btn') || e.target === briefEl) {
+            closeBriefing();
+        }
+    });
+
+    window.addEventListener('keydown', e => {
+        if (!briefEl.classList.contains('mb-open')) return;
+        const k = e.key;
+        if (k === 'Enter' || k === ' ' || e.code === 'Space' || k === 'Escape') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (!e.repeat) closeBriefing();
+        }
+    }, true);
 
     let last = performance.now();
     (function loop(now) {
@@ -320,8 +366,6 @@
             }
         }
         drawCard();
-        if (!S.over && !extPaused) drawBrief(dt);
-        else if (!S.over && S.brief > 0) drawBrief(0);
     })(last);
 
     window.effMistakes = () => (S.active ? usedMistakes() : null);

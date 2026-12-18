@@ -297,7 +297,7 @@
     (function place() {
         requestAnimationFrame(place);
         if (!mounted) {
-            const nav = document.getElementById('hud-nav-tl');
+            const nav = document.getElementById('hud-nav-row') || document.getElementById('hud-nav-tl');
             if (nav) { nav.appendChild(btn); mounted = true; }
         }
     })();

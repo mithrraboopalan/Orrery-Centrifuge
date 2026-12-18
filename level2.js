@@ -12,7 +12,7 @@
             A: { label: 'LANE A', side: -1, color: '#4dd0e1', gate: 'EBB', sectors: { Cu: 237, Fe: 180, Au: 123 } },
             B: { label: 'LANE B', side: 1, color: '#f48fb1', gate: 'FLOOD', sectors: { Au: -57, Fe: 0, Cu: 57 } }
         },
-        card: { w: 236, h: 204 }
+        card: { w: 216, h: 194 }
     };
     const ORE = { Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f' };
     const KEYS = ['type', 'ore', 'oreType', 'kind', 'material', 'element', 'metal', 'species', 'symbol', 'name'];
@@ -317,32 +317,32 @@
         dc.beginPath(); dc.roundRect(1, 0, w - 2, h, 8); dc.fill(); dc.stroke();
         dc.strokeStyle = 'rgba(212,175,55,0.25)'; dc.lineWidth = 1;
         dc.beginPath(); dc.roundRect(5, 4, w - 10, h - 8, 5); dc.stroke();
-        dc.fillStyle = '#d4af37'; dc.font = 'bold 10px serif'; dc.textAlign = 'left';
-        dc.fillText('LEVEL 2 · DUAL LANES', 12, 16);
+        dc.fillStyle = '#d4af37'; dc.font = 'bold 9.5px serif'; dc.textAlign = 'left';
+        dc.fillText('LEVEL 2 · DUAL LANES', 10, 15);
 
         ['A', 'B'].forEach((k, idx) => {
-            const ln = CFG.lanes[k], open = gateOpen(k), y0 = 24 + idx * 82;
-            dc.fillStyle = ln.color; dc.font = 'bold 10.5px monospace'; dc.textAlign = 'left';
-            dc.fillText(ln.label + ' ' + (laneDone(k) ? '\u2713' : ''), 12, y0 + 12);
+            const ln = CFG.lanes[k], open = gateOpen(k), y0 = 23 + idx * 77;
+            dc.fillStyle = ln.color; dc.font = 'bold 10px monospace'; dc.textAlign = 'left';
+            dc.fillText(ln.label + ' ' + (laneDone(k) ? '\u2713' : ''), 10, y0 + 11);
             dc.textAlign = 'right';
             dc.fillStyle = open ? '#81c784' : '#ffb74d';
             const left = t ? Math.max(0, t.timer).toFixed(1) + 's' : '';
-            dc.fillText(open ? 'OPEN ' + left : 'CLOSED', w - 12, y0 + 12);
+            dc.fillText(open ? 'OPEN ' + left : 'CLOSED', w - 10, y0 + 11);
             Object.keys(CFG.targets).forEach((o, i) => {
-                const ry = y0 + 28 + i * 15, need = CFG.targets[o], have = Math.min(S.lane[k][o], need), ok = S.lane[k][o] >= need;
-                dc.fillStyle = ok ? '#81c784' : ORE[o]; dc.textAlign = 'left'; dc.font = 'bold 10px monospace';
-                dc.fillText((ok ? '\u2713 ' : '\u2022 ') + o, 12, ry);
-                dc.fillStyle = 'rgba(255,255,255,0.15)'; dc.fillRect(54, ry - 7, 126, 6);
-                dc.fillStyle = ok ? '#81c784' : ORE[o]; dc.fillRect(54, ry - 7, 126 * have / need, 6);
+                const ry = y0 + 26 + i * 14, need = CFG.targets[o], have = Math.min(S.lane[k][o], need), ok = S.lane[k][o] >= need;
+                dc.fillStyle = ok ? '#81c784' : ORE[o]; dc.textAlign = 'left'; dc.font = 'bold 9.5px monospace';
+                dc.fillText((ok ? '\u2713 ' : '\u2022 ') + o, 10, ry);
+                dc.fillStyle = 'rgba(255,255,255,0.15)'; dc.fillRect(50, ry - 6.5, 114, 5.5);
+                dc.fillStyle = ok ? '#81c784' : ORE[o]; dc.fillRect(50, ry - 6.5, 114 * have / need, 5.5);
                 dc.textAlign = 'right'; dc.fillStyle = '#e8dcb5';
-                dc.fillText(have + '/' + need, w - 12, ry);
+                dc.fillText(have + '/' + need, w - 10, ry);
             });
             dc.strokeStyle = ln.color; dc.globalAlpha = 0.4;
-            dc.beginPath(); dc.moveTo(12, y0 + 62); dc.lineTo(w - 12, y0 + 62); dc.stroke();
+            dc.beginPath(); dc.moveTo(10, y0 + 58); dc.lineTo(w - 10, y0 + 58); dc.stroke();
             dc.globalAlpha = 1;
         });
         dc.fillStyle = '#8d8466'; dc.font = '9px monospace'; dc.textAlign = 'left';
-        dc.fillText('F = feed more ore', 12, h - 9);
+        dc.fillText('F = feed more ore', 10, h - 9);
         dc.restore();
     }
 
