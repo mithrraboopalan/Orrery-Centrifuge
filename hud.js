@@ -7,14 +7,14 @@
         gap: 6,
         maxLives: 3,
         mistakesPerLife: 6,
-        points: { Cu: 10, Fe: 15, Au: 30 },
+        points: { Cu: 10, Fe: 15, Au: 30, Co: 25 },
         mistakePenalty: 2,
         hideOldTide: true
     };
     const COL = {
         gold: '#d4af37', goldHi: '#f5d76e', text: '#e8dcb5', dim: '#8d8466',
         bg: 'rgba(14,12,22,0.88)', ebb: '#4fc3f7', flood: '#ffb74d', danger: '#ef5350',
-        Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f'
+        Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f', Co: '#6c8cff'
     };
 
     window.gameLevel = window.gameLevel || 1;
@@ -354,19 +354,20 @@
     });
 
     // ---------- data & drawing (right-top HUD column) ----------
-    let tAcc = 0, spin = 0, shownScore = 0, prevCounts = { Cu: 0, Fe: 0, Au: 0 };
-    const chipFlash = { Cu: 0, Fe: 0, Au: 0 };
+    let tAcc = 0, spin = 0, shownScore = 0, prevCounts = { Cu: 0, Fe: 0, Au: 0, Co: 0 };
+    const chipFlash = { Cu: 0, Fe: 0, Au: 0, Co: 0 };
 
     function stats() {
         const cs = window.collectorStats;
-        const counts = cs ? cs.counts : { Cu: 0, Fe: 0, Au: 0 };
+        const counts = cs ? cs.counts : { Cu: 0, Fe: 0, Au: 0, Co: 0 };
+        const co = counts.Co || 0;
         const mistakes = (window.effMistakes && window.effMistakes() !== null)
             ? window.effMistakes()
             : (cs ? cs.rejected : 0);
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
-        const collected = counts.Cu + counts.Fe + counts.Au;
-        const score = Math.max(0, counts.Cu * CFG.points.Cu + counts.Fe * CFG.points.Fe +
-            counts.Au * CFG.points.Au - mistakes * CFG.mistakePenalty);
+        const collected = (counts.Cu || 0) + (counts.Fe || 0) + (counts.Au || 0) + co;
+        const score = Math.max(0, (counts.Cu || 0) * CFG.points.Cu + (counts.Fe || 0) * CFG.points.Fe +
+            (counts.Au || 0) * CFG.points.Au + co * CFG.points.Co - mistakes * CFG.mistakePenalty);
         const lives = Math.max(0, CFG.maxLives - Math.floor(mistakes / CFG.mistakesPerLife));
         return { counts, mistakes, inPlay, collected, total: inPlay + collected, score, lives };
     }
@@ -426,9 +427,14 @@
         c.save(); c.translate(0, y);
         label(c, 'LEVEL', 10, 14);
         label(c, 'SCORE', CFG.w - 10, 14, 'right');
+        const lvCfg = window.LEVELS && window.LEVELS[window.gameLevel];
         c.fillStyle = COL.goldHi; c.textAlign = 'left';
         c.font = 'bold 20px serif';
         c.fillText(String(window.gameLevel), 10, 39);
+        if (lvCfg && lvCfg.title) {
+            c.fillStyle = COL.dim; c.font = '8.5px monospace';
+            c.fillText(lvCfg.title.toUpperCase().slice(0, 14), 32, 37);
+        }
         c.textAlign = 'right'; c.font = 'bold 17px monospace';
         c.fillText(String(Math.round(shownScore)).padStart(6, '0'), CFG.w - 10, 38);
         c.restore();
@@ -467,7 +473,7 @@
         c.stroke();
 
         c.globalAlpha = t.timer < 3 ? 0.55 + 0.45 * Math.sin(tAcc * 12) : 1;
-        const frac = clamp(t.timer / t.interval, 0, 1);
+        const frac = clamp(t.timer / (t.currentInterval || t.interval || 1), 0, 1);
         c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(10, 69, CFG.w - 20, 4.5);
         c.fillStyle = col; c.fillRect(10, 69, (CFG.w - 20) * frac, 4.5);
         c.globalAlpha = 1;
@@ -490,22 +496,28 @@
         c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(10, 21, CFG.w - 20, 4.5);
         c.fillStyle = COL.gold; c.fillRect(10, 21, (CFG.w - 20) * frac, 4.5);
 
-        ['Cu', 'Fe', 'Au'].forEach((k, i) => {
-            if (s.counts[k] > prevCounts[k]) chipFlash[k] = 1;
-            prevCounts[k] = s.counts[k];
-            const f = chipFlash[k]; chipFlash[k] = Math.max(0, f - dt * 2);
-            const x = 10 + i * 67;
+        const lvCfg = window.LEVELS && window.LEVELS[window.gameLevel];
+        const syms = lvCfg && lvCfg.targets ? Object.keys(lvCfg.targets) : ['Cu', 'Fe', 'Au'];
+        const is4 = syms.length >= 4;
+        const chipW = is4 ? 46 : 62;
+        const chipStep = is4 ? 50 : 67;
+        syms.forEach((k, i) => {
+            const val = s.counts[k] || 0;
+            if (val > (prevCounts[k] || 0)) chipFlash[k] = 1;
+            prevCounts[k] = val;
+            const f = chipFlash[k] || 0; chipFlash[k] = Math.max(0, f - dt * 2);
+            const x = 10 + i * chipStep;
             c.save();
             c.shadowColor = COL[k]; c.shadowBlur = 12 * f;
             c.fillStyle = 'rgba(255,255,255,' + (0.04 + 0.12 * f) + ')';
             c.strokeStyle = COL[k]; c.lineWidth = 1.4 + 1.4 * f;
-            c.beginPath(); c.roundRect(x, 31, 62, 41, 6); c.fill(); c.stroke();
+            c.beginPath(); c.roundRect(x, 31, chipW, 41, 6); c.fill(); c.stroke();
             c.restore();
             c.textAlign = 'center';
             c.fillStyle = COL[k]; c.font = 'bold 10px monospace';
-            c.fillText(k, x + 31, 45);
-            c.fillStyle = COL.text; c.font = 'bold 17px monospace';
-            c.fillText(String(s.counts[k]), x + 31, 65);
+            c.fillText(k, x + chipW * 0.5, 45);
+            c.fillStyle = COL.text; c.font = is4 ? 'bold 15px monospace' : 'bold 17px monospace';
+            c.fillText(String(val), x + chipW * 0.5, 65);
         });
         c.restore();
         return h;

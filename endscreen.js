@@ -3,10 +3,10 @@
     const CFG = {
         timeBonusPerSecond: 2,          // bonus points per second left on a win
         stars: [0.2, 0.5],              // 3 stars if mistakes <= 20% of allowed, 2 stars if <= 50%
-        points: { Cu: 10, Fe: 15, Au: 30 }, penalty: 2   // used only if hud.js settings are missing
+        points: { Cu: 10, Fe: 15, Au: 30, Co: 25 }, penalty: 2   // used only if hud.js settings are missing
     };
-    const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold' };
-    const COLS = { Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f' };
+    const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold', Co: 'Cobalt' };
+    const COLS = { Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f', Co: '#6c8cff' };
     const TIPS = {
         1: {
             time: 'Tip: press F early to feed ore, and let the tide flip carry ore round to the right collector.',
@@ -15,10 +15,22 @@
         2: {
             time: 'Tip: the gates alternate. Work Lane A while EBB is open and Lane B during FLOOD.',
             mistakes: 'Tip: a CLOSED flash costs nothing. Only the wrong ore at an open gate counts as a mistake.'
+        },
+        3: {
+            time: 'Tip: Cobalt (Co) is nimble and HIGH tides flip faster. Feed early and watch both lanes.',
+            mistakes: 'Tip: keep wrong ores away from open sectors during Tidal Surge.'
+        },
+        4: {
+            time: 'Tip: arms reverse more frequently and chamber cap is lower—use quick micro-adjustments.',
+            mistakes: 'Tip: only 6 mistakes are allowed in Retrograde Storm; time releases for open windows.'
+        },
+        5: {
+            time: 'Tip: jittered tides change fast! Watch the countdown bar carefully across all 4 sectors.',
+            mistakes: 'Tip: overflow on filled sectors bounces cleanly, but mismatched ores cost lives fast!'
         }
     };
 
-    const S = { screen: null, frozen: false, startT: performance.now(), anim: 0, ctx: null };
+    const S = { screen: null, frozen: false, startT: performance.now(), anim: 0, ctx: null, campaign: {} };
     const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
     // ---------------------------------------------------------------- freeze / unfreeze
@@ -90,24 +102,35 @@
     // ---------------------------------------------------------------- results
     function gather(win, reason) {
         const level = window.gameLevel || 1;
-        const D = window.difficulty, cfgL = D && D.LEVELS && D.LEVELS[level], st = D && D.state;
-        const cs = window.collectorStats, counts = { Cu: 0, Fe: 0, Au: 0 };
+        const D = window.difficulty;
+        const cfgL = (window.LEVELS && window.LEVELS[level]) || (D && D.LEVELS && D.LEVELS[level]);
+        const st = D && D.state;
+        const cs = window.collectorStats, counts = { Cu: 0, Fe: 0, Au: 0, Co: 0 };
         if (cs && cs.counts) Object.keys(counts).forEach(k => { counts[k] = cs.counts[k] | 0; });
         const eff = window.effMistakes ? window.effMistakes() : null;
         let mistakes = eff !== null && eff !== undefined ? eff : (cs && typeof cs.rejected === 'number' ? cs.rejected : 0);
-        const allowed = cfgL ? cfgL.lives * cfgL.mistakesPerLife : 0;
+        const allowed = cfgL ? (cfgL.mistakeLimit != null ? cfgL.mistakeLimit : cfgL.lives * cfgL.mistakesPerLife) : 0;
         if (allowed) mistakes = Math.min(mistakes, allowed);
-        const limit = cfgL ? cfgL.time : 0;
+        const limit = cfgL ? (cfgL.timeLimit != null ? cfgL.timeLimit : cfgL.time) : 0;
         const left = st && typeof st.left === 'number' ? Math.max(0, st.left) : 0;
         const used = cfgL ? limit - left : (performance.now() - S.startT) / 1000;
         const hc = window.hudCfg, pts = (hc && hc.points) || CFG.points, pen = hc && hc.mistakePenalty != null ? hc.mistakePenalty : CFG.penalty;
-        const orePts = counts.Cu * pts.Cu + counts.Fe * pts.Fe + counts.Au * pts.Au;
+        const orePts = counts.Cu * pts.Cu + counts.Fe * pts.Fe + counts.Au * pts.Au + counts.Co * (pts.Co || 25);
         const penalty = Math.min(orePts, mistakes * pen);
         const bonus = win ? Math.round(left) * CFG.timeBonusPerSecond : 0;
         const total = orePts - penalty + bonus;
         const ratio = allowed ? mistakes / allowed : 0;
         const stars = ratio <= CFG.stars[0] ? 3 : ratio <= CFG.stars[1] ? 2 : 1;
-        const hasNext = win && (D && D.LEVELS ? !!D.LEVELS[level + 1] : level < 2);
+        const hasNext = win && (window.LEVELS ? !!window.LEVELS[level + 1] : (D && D.LEVELS ? !!D.LEVELS[level + 1] : level < 5));
+        if (win) {
+            if (window.OrreryProgress) window.OrreryProgress.unlock(level + 1);
+            S.campaign[level] = { time: Math.max(0, Math.round(used)), mistakes };
+        }
+        let campaignTime = 0, campaignMistakes = 0;
+        Object.keys(S.campaign).forEach(k => {
+            campaignTime += S.campaign[k].time | 0;
+            campaignMistakes += S.campaign[k].mistakes | 0;
+        });
         let best = 0, newBest = false;
         if (win) {
             try {
@@ -116,9 +139,10 @@
                 if (total > best) { newBest = true; best = total; localStorage.setItem(key, String(total)); }
             } catch (e) { }
         }
+        const activeOres = cfgL && cfgL.targets ? Object.keys(cfgL.targets) : ['Cu', 'Fe', 'Au'];
         return {
-            win, reason, level, name: cfgL ? cfgL.name : '', counts, mistakes, allowed, limit, used, left,
-            orePts, penalty, bonus, total, stars, hasNext, best, newBest
+            win, reason, level, name: cfgL ? (cfgL.title || cfgL.name) : '', counts, activeOres, mistakes, allowed, limit, used, left,
+            orePts, penalty, bonus, total, stars, hasNext, best, newBest, campaignTime, campaignMistakes
         };
     }
 
@@ -202,40 +226,44 @@
         const el = document.createElement('div');
         el.id = 'es-screen';
         el.className = d.win ? 'es-win' : 'es-lose';
+        const isFinalWin = d.win && !d.hasNext;
         const eyebrow = 'LEVEL ' + d.level + (d.name ? '  -  ' + d.name : '');
         const sub = d.win
-            ? (d.hasNext ? 'All required ore is sorted. The mechanism is yours, but the next room is harder.'
-                : 'All required ore is sorted in both lanes. You have mastered the orrery.')
+            ? (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
+                : 'All five chambers are harmonized in precision balance!')
             : (d.reason === 'time' ? 'The clock reached zero before the collectors were filled.'
                 : 'Too much ore went into the wrong collectors and the gears seized.');
         const stars = d.win ? '<div class="es-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= d.stars ? 'on' : '') + '">&#9733;</span>').join('') + '</div>' : '';
-        const chips = ['Cu', 'Fe', 'Au'].map(k =>
-            '<div class="es-chip" style="--c:' + COLS[k] + '"><i>' + NAMES[k].toUpperCase() + '</i><b>' + d.counts[k] + '</b></div>').join('');
+        const chips = (d.activeOres || ['Cu', 'Fe', 'Au']).map(k =>
+            '<div class="es-chip" style="--c:' + COLS[k] + '"><i>' + NAMES[k].toUpperCase() + '</i><b>' + (d.counts[k] || 0) + '</b></div>').join('');
         const rows =
             '<tr><td>Ore points</td><td class="pos">+' + d.orePts + '</td></tr>' +
             '<tr><td>Mistake penalty</td><td class="neg">-' + d.penalty + '</td></tr>' +
             (d.win ? '<tr><td>Time bonus (' + fmt(d.left) + ' left)</td><td class="pos">+' + d.bonus + '</td></tr>' : '') +
             '<tr><td>Mistakes</td><td>' + d.mistakes + (d.allowed ? ' / ' + d.allowed : '') + '</td></tr>' +
             '<tr><td>Time used</td><td>' + fmt(d.used) + (d.limit ? ' of ' + fmt(d.limit) : '') + '</td></tr>' +
-            '<tr><td>Result</td><td>' + (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'OUT OF TIME' : 'OUT OF MISTAKES')) + '</td></tr>';
+            (isFinalWin ? '<tr><td>Total Orrery Time</td><td>' + fmt(d.campaignTime) + '</td></tr>' +
+                '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
+            '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'OUT OF TIME' : 'OUT OF MISTAKES'))) + '</td></tr>';
         const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
-        const nextLabel = d.hasNext ? 'Next Level' : (d.win ? 'Next Level - none left' : 'Next Level - locked');
         const primary = d.win && d.hasNext ? 'next' : 'restart';
+        const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (d.win ? 'VICTORY' : 'GAME OVER');
+        const titleStyle = isFinalWin ? ' style="font-size:clamp(22px,3.8vw,32px);letter-spacing:.08em"' : '';
         el.innerHTML =
             '<div class="es-card">' +
             '<div class="es-eyebrow">' + eyebrow + '</div>' +
-            '<h2 class="es-title">' + (d.win ? 'VICTORY' : 'GAME OVER') + '</h2>' +
+            '<h2 class="es-title"' + titleStyle + '>' + titleText + '</h2>' +
             '<p class="es-sub">' + sub + '</p>' + stars +
             '<div class="es-score"><small>FINAL SCORE</small><b id="es-num">0</b>' +
             (d.newBest ? '<span class="es-best">NEW BEST</span>' : (d.win && d.best ? '<small>BEST ' + d.best + '</small>' : '')) + '</div>' +
             '<div class="es-chips">' + chips + '</div>' +
             '<table class="es-rows">' + rows + '</table>' + tip +
             '<div class="es-btns">' +
-            '<button class="es-btn' + (primary === 'restart' ? ' es-primary' : '') + '" data-a="restart">Restart</button>' +
-            '<button class="es-btn' + (primary === 'next' ? ' es-primary' : '') + '" data-a="next"' + (d.hasNext ? '' : ' disabled') + '>' + nextLabel + '</button>' +
+            (d.win && d.hasNext ? '<button class="es-btn es-primary" data-a="next">Next Level</button>' : '') +
+            '<button class="es-btn' + (primary === 'restart' ? ' es-primary' : '') + '" data-a="restart">' + (d.win ? 'Replay Level ' + d.level : 'Retry') + '</button>' +
             '<button class="es-btn" data-a="menu">Main Menu</button>' +
             '</div>' +
-            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : 'RESTART') + ' &nbsp; R = RESTART' + (d.hasNext ? ' &nbsp; N = NEXT' : '') + '</div>' +
+            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : (d.win ? 'REPLAY' : 'RETRY')) + ' &nbsp; R = RESTART' + (d.hasNext ? ' &nbsp; N = NEXT' : '') + '</div>' +
             '</div>';
         document.body.appendChild(el);
         S.screen = el;

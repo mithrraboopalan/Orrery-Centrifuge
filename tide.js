@@ -1,21 +1,29 @@
 const TIDE = { EBB: 'EBB', FLOOD: 'FLOOD' };
 
 class TideSystem {
-    constructor({ interval = 12, strength = 70, transition = 1.2 } = {}) {
+    constructor({ interval = 12, strength = 70, transition = 1.2, jitter = 0 } = {}) {
         this.interval = interval;
         this.strength = strength;
         this.transition = transition;
+        this.jitter = jitter;
+        this.currentInterval = interval;
         this.reset();
+    }
+    _nextInterval() {
+        if (!this.jitter) return this.interval;
+        return Math.max(1.8, +(this.interval + (Math.random() * 2 - 1) * this.jitter).toFixed(2));
     }
     reset() {
         this.state = TIDE.EBB;
-        this.timer = this.interval;
+        this.currentInterval = this._nextInterval();
+        this.timer = this.currentInterval;
         this.dir = 1;
         this.flash = 0;
     }
     switchState() {
         this.state = this.state === TIDE.EBB ? TIDE.FLOOD : TIDE.EBB;
-        this.timer = this.interval;
+        this.currentInterval = this._nextInterval();
+        this.timer = this.currentInterval;
         this.flash = 1;
     }
     update(dt) {

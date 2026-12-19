@@ -1,12 +1,246 @@
-// levels.js: Level 1 tutorial room, completion and progression to Level 2
+// levels.js: Master LEVELS config registry, progression unlocks, reachability check, and Level 1 tutorial room
 (function () {
     const L = { W: 1280, H: 720 };
+
+    // Single source-of-truth configuration table for all 5 levels
+    const ORE_WEIGHTS = { copper: 0.44, iron: 0.36, gold: 0.20, cobalt: 0.22 };
+    const ORE_SYM_TO_ID = { Cu: 'copper', Fe: 'iron', Au: 'gold', Co: 'cobalt' };
+
+    const LEVELS = {
+        1: {
+            level: 1,
+            title: 'Tutorial Room',
+            name: 'APPRENTICE',
+            badge: 'TUTORIAL · 1 ARM',
+            color: '#81c784',
+            desc: 'Learn the ropes: 1 planetary arm, slow steady tides, no reversals, and forgiving mistakes.',
+            tip: 'Learn arms & tides to fill outer rings.',
+            timeLimit: 240,
+            mistakeLimit: 12,
+            lives: 3,
+            mistakesPerLife: 4,
+            mistakeDiv: 3,
+            grace: 8,
+            tideInterval: 20,
+            tideJitter: 0,
+            tideTransition: 2,
+            tideStrength: 45,
+            oreTypes: ['copper', 'iron', 'gold'],
+            oreSpawnRate: 0.7,
+            oreCap: 14,
+            targets: { Cu: 5, Fe: 5, Au: 3 },
+            lanes: 1,
+            gateOpenFraction: 1.0,
+            armCount: 1,
+            armSpeed: 0.7,
+            retroScale: 1,
+            reverse: false,
+            turbulence: 0,
+            pulse: 0,
+            vmax: 240,
+            preciseSplit: false
+        },
+        2: {
+            level: 2,
+            title: 'Dual Lanes',
+            name: 'MASTER',
+            badge: 'MASTER · 3 ARMS',
+            color: '#ef9a9a',
+            desc: 'Dual gated lanes A & B, 3 planetary arms, retrograde reversals, and fast tides.',
+            tip: 'EBB feeds Lane A · FLOOD feeds Lane B.',
+            timeLimit: 180,
+            mistakeLimit: 12,
+            lives: 3,
+            mistakesPerLife: 4,
+            mistakeDiv: 3,
+            grace: 6,
+            tideInterval: 8,
+            tideJitter: 0,
+            tideTransition: 0.9,
+            tideStrength: 100,
+            oreTypes: ['copper', 'iron', 'gold'],
+            oreSpawnRate: 1.1,
+            oreCap: 30,
+            targets: { Cu: 3, Fe: 3, Au: 2 },
+            lanes: 2,
+            gateOpenFraction: 1.0,
+            armCount: 3,
+            armSpeed: 1.2,
+            retroScale: 0.6,
+            reverse: true,
+            turbulence: 45,
+            pulse: 35,
+            vmax: 320,
+            preciseSplit: false
+        },
+        3: {
+            level: 3,
+            title: 'Tidal Surge',
+            name: 'SURGE',
+            badge: '4 ORES · HIGH TIDE',
+            color: '#4fc3f7',
+            desc: 'Cobalt ore joins the chamber. Shorter HIGH tides, tighter gate windows, fewer mistakes.',
+            tip: '4th ore Cobalt (Co) + tighter gate windows.',
+            timeLimit: 160,
+            mistakeLimit: 9,
+            lives: 3,
+            mistakesPerLife: 3,
+            mistakeDiv: 3,
+            grace: 5,
+            tideInterval: 6.5,
+            tideJitter: 0,
+            tideTransition: 0.7,
+            tideStrength: 135,
+            oreTypes: ['copper', 'iron', 'gold', 'cobalt'],
+            oreSpawnRate: 1.4,
+            oreCap: 32,
+            targets: { Cu: 3, Fe: 3, Au: 2, Co: 2 },
+            lanes: 2,
+            gateOpenFraction: 0.85,
+            armCount: 3,
+            armSpeed: 1.35,
+            retroScale: 0.55,
+            reverse: true,
+            turbulence: 52,
+            pulse: 42,
+            vmax: 340,
+            preciseSplit: false
+        },
+        4: {
+            level: 4,
+            title: 'Retrograde Storm',
+            name: 'STORM',
+            badge: 'RAPID REVERSALS',
+            color: '#ffb74d',
+            desc: 'Frequent retrograde arm flips, compressed chamber cap, larger dual-lane quotas.',
+            tip: 'Frequent retrograde flips · watch lane gates.',
+            timeLimit: 150,
+            mistakeLimit: 6,
+            lives: 3,
+            mistakesPerLife: 2,
+            mistakeDiv: 3,
+            grace: 4,
+            tideInterval: 5.5,
+            tideJitter: 0,
+            tideTransition: 0.6,
+            tideStrength: 155,
+            oreTypes: ['copper', 'iron', 'gold', 'cobalt'],
+            oreSpawnRate: 1.8,
+            oreCap: 22,
+            targets: { Cu: 4, Fe: 4, Au: 3, Co: 3 },
+            lanes: 2,
+            gateOpenFraction: 0.72,
+            armCount: 3,
+            armSpeed: 1.55,
+            retroScale: 0.38,
+            reverse: true,
+            turbulence: 60,
+            pulse: 48,
+            vmax: 360,
+            preciseSplit: false
+        },
+        5: {
+            level: 5,
+            title: 'Grand Orrery',
+            name: 'GRAND ORRERY',
+            badge: 'FINAL · EXACT SPLIT',
+            color: '#ce93d8',
+            desc: 'Unpredictable jittered tides, brief gates, peak speed, and exact per-sector ore split quotas.',
+            tip: 'Jittered tides · exact quota split required!',
+            timeLimit: 140,
+            mistakeLimit: 4,
+            lives: 2,
+            mistakesPerLife: 2,
+            mistakeDiv: 2,
+            grace: 3.5,
+            tideInterval: 4.5,
+            tideJitter: 1.5,
+            tideTransition: 0.5,
+            tideStrength: 185,
+            oreTypes: ['copper', 'iron', 'gold', 'cobalt'],
+            oreSpawnRate: 2.4,
+            oreCap: 34,
+            targets: { Cu: 4, Fe: 4, Au: 3, Co: 3 },
+            lanes: 2,
+            gateOpenFraction: 0.65,
+            armCount: 3,
+            armSpeed: 1.75,
+            retroScale: 0.30,
+            reverse: true,
+            turbulence: 68,
+            pulse: 56,
+            vmax: 380,
+            preciseSplit: true
+        }
+    };
+    window.LEVELS = LEVELS;
+
+    // Safe localStorage progression with in-memory fallback
+    const STORAGE_KEY = 'orrery_unlocked_level';
+    let memUnlocked = 1;
+    function readUnlocked() {
+        try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            const n = parseInt(raw, 10);
+            if (n >= 1 && n <= 5) { memUnlocked = n; return n; }
+        } catch (err) { /* ignore storage restrictions */ }
+        return memUnlocked;
+    }
+    function writeUnlocked(n) {
+        memUnlocked = Math.max(1, Math.min(5, n | 0));
+        try { window.localStorage.setItem(STORAGE_KEY, String(memUnlocked)); } catch (err) { /* fallback in memUnlocked */ }
+    }
+    window.OrreryProgress = {
+        getUnlocked() { return readUnlocked(); },
+        isUnlocked(n) { return (n | 0) <= 1 || (n | 0) <= readUnlocked(); },
+        unlock(n) {
+            const next = Math.min(5, Math.max(readUnlocked(), n | 0));
+            writeUnlocked(next);
+            window.dispatchEvent(new CustomEvent('orrery:progress', { detail: { unlocked: next } }));
+            return next;
+        },
+        reset() {
+            writeUnlocked(1);
+            window.dispatchEvent(new CustomEvent('orrery:progress', { detail: { unlocked: 1 } }));
+        }
+    };
+
+    // Console verification helper: confirms targets in every level are reachable within timeLimit
+    window.checkLevelReachability = function () {
+        const rows = [];
+        let allOk = true;
+        Object.keys(LEVELS).forEach(k => {
+            const cfg = LEVELS[k];
+            const totalWeight = cfg.oreTypes.reduce((s, id) => s + (ORE_WEIGHTS[id] || 0.2), 0);
+            const totalTargets = Object.values(cfg.targets).reduce((s, v) => s + v, 0) * cfg.lanes;
+            const totalSpawned = cfg.oreCap + cfg.oreSpawnRate * cfg.timeLimit;
+            const bottleneck = Object.keys(cfg.targets).reduce((best, sym) => {
+                const need = cfg.targets[sym] * cfg.lanes;
+                const w = (ORE_WEIGHTS[ORE_SYM_TO_ID[sym]] || 0.2) / totalWeight;
+                const expectedSupply = totalSpawned * w;
+                const ratio = +(expectedSupply / need).toFixed(2);
+                return (!best || ratio < best.ratio) ? { sym, need, expectedSupply: +expectedSupply.toFixed(1), ratio } : best;
+            }, null);
+            const openWindowSec = +(cfg.timeLimit * cfg.gateOpenFraction).toFixed(1);
+            const ok = totalSpawned >= totalTargets * 3 && bottleneck.ratio >= 2.0 && openWindowSec >= totalTargets * 1.5;
+            if (!ok) allOk = false;
+            rows.push({
+                level: cfg.level,
+                title: cfg.title,
+                timeLimit: cfg.timeLimit,
+                totalTargets,
+                expectedTotalOre: Math.round(totalSpawned),
+                openGateSec: openWindowSec,
+                rarestOre: `${bottleneck.sym} (${bottleneck.expectedSupply}/${bottleneck.need} = ${bottleneck.ratio}x)`,
+                reachable: ok
+            });
+        });
+        if (console.table) console.table(rows);
+        return { ok: allOk, levels: rows };
+    };
+
     const CFG = {
-        armsLevel1: 1,                       // arms kept in the tutorial (set 3 to keep all arms)
-        tideInterval: 20, tideTransition: 2, // slow, gentle tide in Level 1
-        mistakesPerLife: 12,                 // forgiving (Level 2 returns to 6)
-        targets: { Cu: 5, Fe: 5, Au: 3 },    // ore needed to clear Level 1
-        stepTimeout: 30,                     // seconds before a tip moves on by itself
+        stepTimeout: 30,
         card: { w: 216, h: 192 }
     };
     const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold' };
@@ -22,7 +256,11 @@
 
     const counts = () => (window.collectorStats ? window.collectorStats.counts : { Cu: 0, Fe: 0, Au: 0 });
     const collected = () => { const c = counts(); return c.Cu + c.Fe + c.Au; };
-    const goalsMet = () => { const c = counts(); return Object.keys(CFG.targets).every(k => c[k] >= CFG.targets[k]); };
+    const goalsMet = () => {
+        const c = counts();
+        const t = LEVELS[1].targets;
+        return Object.keys(t).every(k => c[k] >= t[k]);
+    };
 
     const STEPS = [
         {
@@ -67,23 +305,23 @@
     }
     function configure(level) {
         capture();
-        if (level === 1) {
-            setArms(CFG.armsLevel1);
-            if (window.retro) window.retro.arms.forEach(a => { a.retrograde = false; a.dir = 1; });
-            if (window.tide) {
-                window.tide.interval = CFG.tideInterval;
-                window.tide.transition = CFG.tideTransition;
-                window.tide.reset();
-            }
-            if (window.hudCfg) window.hudCfg.mistakesPerLife = CFG.mistakesPerLife;
-            S.bannerText = 'LEVEL 1  -  TUTORIAL ROOM';
-        } else {
-            setArms(99);
-            if (window.retro) window.retro.arms.forEach(a => { a.retrograde = a.__r0 !== undefined ? a.__r0 : true; });
-            if (window.tide && window.tide.__tr0 !== undefined) window.tide.transition = window.tide.__tr0;
-            if (window.hudCfg) window.hudCfg.mistakesPerLife = 6;
-            S.bannerText = 'LEVEL ' + level;
+        const cfg = LEVELS[level] || LEVELS[1];
+        setArms(cfg.armCount);
+        if (window.retro) {
+            window.retro.arms.forEach(a => {
+                a.retrograde = !!cfg.reverse && (a.__r0 !== undefined ? a.__r0 : true);
+                if (!cfg.reverse) a.dir = 1;
+            });
         }
+        if (window.tide) {
+            window.tide.interval = cfg.tideInterval;
+            window.tide.transition = cfg.tideTransition;
+            window.tide.jitter = cfg.tideJitter || 0;
+            window.tide.strength = cfg.tideStrength;
+            window.tide.reset();
+        }
+        if (window.hudCfg) window.hudCfg.mistakesPerLife = cfg.mistakesPerLife;
+        S.bannerText = 'LEVEL ' + level + '  -  ' + cfg.title.toUpperCase();
         S.banner = 2.6;
     }
 
@@ -215,8 +453,9 @@
         cc.fillStyle = COL.gold; cc.font = 'bold 9.5px serif'; cc.textAlign = 'left';
         cc.fillText('LEVEL 1 · TUTORIAL ROOM', 10, 15);
 
-        Object.keys(CFG.targets).forEach((k, i) => {
-            const ry = 33 + i * 16, need = CFG.targets[k], have = Math.min(cnt[k], need), ok = cnt[k] >= need;
+        const t = LEVELS[1].targets;
+        Object.keys(t).forEach((k, i) => {
+            const ry = 33 + i * 16, need = t[k], have = Math.min(cnt[k], need), ok = cnt[k] >= need;
             cc.fillStyle = ok ? COL.ok : COL[k]; cc.font = 'bold 10px monospace'; cc.textAlign = 'left';
             cc.fillText((ok ? '\u2713 ' : '\u2022 ') + NAMES[k], 10, ry);
             cc.fillStyle = 'rgba(255,255,255,0.15)'; cc.fillRect(82, ry - 6.5, 84, 5.5);

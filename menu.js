@@ -1,14 +1,11 @@
 // menu.js: main menu for BRASS CELESTIAL ORRERY
 (function () {
-    const LEVELS = [
-        {
-            n: 1, name: 'Tutorial Room',
-            desc: 'Master basic centrifuge alignment and learn to sort copper, iron and gold at a calm tide.'
-        },
-        {
-            n: 2, name: 'Dual-Target Challenge',
-            desc: 'The tide turns faster and the planetary arms reverse sooner. Sort ores with tighter timing.'
-        }
+    const FALLBACK_LEVELS = [
+        { level: 1, title: 'Tutorial Room', desc: 'Master basic centrifuge alignment and learn to sort copper, iron and gold at a calm tide.' },
+        { level: 2, title: 'Dual Lanes', desc: 'Dual lanes A & B, 3 planetary arms, retrograde reversals, and faster tides.' },
+        { level: 3, title: 'Tidal Surge', desc: 'Cobalt ore joins the chamber. Shorter HIGH tides and tighter gate windows.' },
+        { level: 4, title: 'Retrograde Storm', desc: 'Frequent retrograde arm flips, compressed chamber cap, larger dual-lane quotas.' },
+        { level: 5, title: 'Grand Orrery', desc: 'Jittered tides, brief gates, peak speed, and exact per-sector ore split quotas.' }
     ];
 
     // ---------- styles ----------
@@ -39,9 +36,12 @@
     box-shadow:0 6px 0 #6f5209,0 0 30px rgba(245,215,110,.5),inset 0 1px 0 rgba(255,255,255,.5)}
   .om-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #6f5209}
   .om-btn.om-secondary{background:rgba(18,16,30,.8);color:#f5d76e;box-shadow:0 4px 0 #3a2d08,0 8px 24px rgba(0,0,0,.5)}
-  .om-btn-row{display:flex;gap:12px;justify-content:center;width:min(320px,80vw);margin:10px auto}
-  .om-btn-row .om-btn{flex:1;width:auto;margin:0;padding:12px 10px;font-size:14px;letter-spacing:.14em}
-  .om-hint{margin-top:26px;font-size:12px;letter-spacing:.25em;color:#7c6f45;text-transform:uppercase}
+  .om-btn-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:min(420px,88vw);margin:10px auto}
+  .om-btn-row .om-btn{flex:1 1 68px;min-width:68px;width:auto;margin:0;padding:10px 6px;font-size:12px;letter-spacing:.1em}
+  .om-btn.om-locked,.om-card.om-locked{opacity:.48;cursor:not-allowed;filter:grayscale(.45);border-color:#5a4a22}
+  .om-btn.om-locked:hover,.om-card.om-locked:hover{transform:none;box-shadow:0 4px 0 #3a2d08,0 8px 24px rgba(0,0,0,.5)}
+  .om-lock-tag{display:block;font:700 10px monospace;letter-spacing:.08em;color:#ffb74d;margin-top:2px}
+  .om-hint{margin-top:22px;font-size:12px;letter-spacing:.2em;color:#7c6f45;text-transform:uppercase}
   .om-h2{font-size:clamp(24px,3.4vw,42px);letter-spacing:.14em;margin:0 0 22px;color:#f5d76e;text-shadow:0 0 18px rgba(212,175,55,.4)}
   .om-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;text-align:left;margin-bottom:20px}
   .om-box{background:rgba(14,12,22,.82);border:1.5px solid #8a6d1f;border-radius:10px;padding:14px 16px;box-shadow:0 0 18px rgba(0,0,0,.5)}
@@ -49,15 +49,15 @@
   .om-box p{margin:0;font-size:14px;line-height:1.5;color:#d9ceab}
   .om-keys{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:13px;color:#d9ceab}
   .om-keys kbd{font:700 11px monospace;color:#2a1d04;background:linear-gradient(#f5d76e,#c9a227);border-radius:4px;padding:2px 6px;white-space:nowrap}
-  .om-cards{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;margin-bottom:12px}
-  .om-card{width:min(300px,86vw);display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 18px;cursor:pointer;
+  .om-cards{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-bottom:14px}
+  .om-card{width:min(265px,86vw);display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 14px;cursor:pointer;
     background:rgba(14,12,22,.85);color:#e8dcb5;border:2px solid #8a6d1f;border-radius:14px;font-family:inherit;
     transition:transform .15s,box-shadow .15s,border-color .15s}
-  .om-card:hover,.om-card:focus-visible{transform:translateY(-4px);border-color:#f5d76e;outline:none;box-shadow:0 0 30px rgba(245,215,110,.4)}
-  .om-card-n{font-size:46px;font-weight:700;color:#f5d76e;line-height:1}
-  .om-card-t{font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:#f5d76e}
-  .om-card-d{font-size:14px;line-height:1.5;color:#cbbf94;font-style:italic}
-  .om-card-go{font-size:12px;letter-spacing:.3em;color:#d4af37}
+  .om-card:hover:not(:disabled),.om-card:focus-visible:not(:disabled){transform:translateY(-4px);border-color:#f5d76e;outline:none;box-shadow:0 0 30px rgba(245,215,110,.4)}
+  .om-card-n{font-size:38px;font-weight:700;color:#f5d76e;line-height:1}
+  .om-card-t{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#f5d76e}
+  .om-card-d{font-size:13px;line-height:1.45;color:#cbbf94;font-style:italic}
+  .om-card-go{font-size:11px;letter-spacing:.25em;color:#d4af37}
   `;
     const style = document.createElement('style');
     style.textContent = css;
@@ -73,21 +73,18 @@
       <div class="om-eyebrow">Celestial Mechanics</div>
       <h1 class="om-title">BRASS CELESTIAL ORRERY</h1>
       <div class="om-divider"><i></i><b></b><i></i></div>
-      <p class="om-sub">Command the epicycle-arm centrifuges, ride the turning tide, and sort copper, iron and gold into their collector rings.</p>
+      <p class="om-sub">Command the epicycle-arm centrifuges, ride the turning tide, and sort copper, iron, gold and cobalt into their collector rings.</p>
       <button class="om-btn" data-action="play">Play Game</button>
-      <div class="om-btn-row">
-        <button class="om-btn om-secondary" data-level="1">Level 1</button>
-        <button class="om-btn om-secondary" data-level="2">Level 2</button>
-      </div>
+      <div class="om-btn-row" id="om-quick-levels"></div>
       <button class="om-btn om-secondary" data-action="how">How to Play</button>
-      <button class="om-btn om-secondary" data-action="levels">Level Selection</button>
-      <div class="om-hint">Press Enter to play</div>
+      <button class="om-btn om-secondary" data-action="levels">Level Selection (1-5)</button>
+      <div class="om-hint">Press Enter to play &middot; Shift+1..5 = debug jump</div>
     </div></section>
 
     <section class="om-screen" data-screen="how"><div class="om-inner">
       <h2 class="om-h2">HOW TO PLAY</h2>
       <div class="om-grid">
-        <div class="om-box"><h3>OBJECTIVE</h3><p>Spin the centrifuge arms to fling mixed ores outward. Each ore must reach the collector sector that matches its metal: copper at the top, iron at the lower right, gold at the lower left.</p></div>
+        <div class="om-box"><h3>OBJECTIVE</h3><p>Spin the centrifuge arms to fling mixed ores outward. Each ore must reach the collector sector matching its metal: Copper (Cu), Iron (Fe), Gold (Au), and Cobalt (Co) in advanced rooms.</p></div>
         <div class="om-box"><h3>THE TIDE</h3><p>The current flips between EBB (clockwise) and FLOOD (counter-clockwise) on a timer. Watch the countdown and time every adjustment around the next flip.</p></div>
         <div class="om-box"><h3>RETROGRADE ARMS</h3><p>Some planetary arms slow, stop and reverse on their own schedules. The Planetary Arms panel shows each arm's direction.</p></div>
         <div class="om-box"><h3>MISTAKES</h3><p>Ore thrown into the wrong collector bounces back and counts as a mistake. Too many mistakes cost a life.</p></div>
@@ -101,7 +98,7 @@
             <span><kbd>Back</kbd> button</span><span>Return to Main Menu</span>
             <span><kbd>W</kbd> <kbd>S</kbd> / <kbd>Wheel</kbd></span><span>Centrifuge drive speed</span>
             <span><kbd>R</kbd></span><span>Restart level</span>
-            <span><kbd>T</kbd> / <kbd>G</kbd></span><span>Flip the tide / reverse arms (test keys)</span>
+            <span><kbd>T</kbd> / <kbd>G</kbd> / <kbd>Shift+1..5</kbd></span><span>Flip tide / reverse arms / jump level (debug)</span>
             <span><kbd>H</kbd> / <kbd>M</kbd></span><span>Hide HUD / open this menu</span>
           </div>
         </div>
@@ -111,30 +108,69 @@
 
     <section class="om-screen" data-screen="levels"><div class="om-inner">
       <h2 class="om-h2">SELECT LEVEL</h2>
-      <div class="om-cards">
-        ${LEVELS.map(l => `<button class="om-card" data-level="${l.n}">
-          <span class="om-card-n">${l.n}</span><span class="om-card-t">${l.name}</span>
-          <span class="om-card-d">${l.desc}</span><span class="om-card-go">ENTER &#9656;</span></button>`).join('')}
-      </div>
+      <div class="om-cards" id="om-level-cards"></div>
       <button class="om-btn om-secondary" data-action="back">Back</button>
     </div></section>`;
     document.body.appendChild(root);
 
+    function levelList() {
+        if (window.LEVELS) return Object.keys(window.LEVELS).sort((a, b) => a - b).map(k => window.LEVELS[k]);
+        return FALLBACK_LEVELS;
+    }
+    function unlockedLevel() {
+        return window.OrreryProgress ? window.OrreryProgress.getUnlocked() : 1;
+    }
+    function renderLevelUI() {
+        const list = levelList();
+        const maxUnl = unlockedLevel();
+        const quickEl = root.querySelector('#om-quick-levels');
+        const cardsEl = root.querySelector('#om-level-cards');
+        if (quickEl) {
+            quickEl.innerHTML = list.map(l => {
+                const locked = l.level > maxUnl;
+                return `<button class="om-btn om-secondary${locked ? ' om-locked' : ''}" data-level="${l.level}" ${locked ? 'disabled title="Complete Level ' + (l.level - 1) + ' to unlock"' : ''}>` +
+                    `${locked ? '&#128274; ' : ''}Lv ${l.level}</button>`;
+            }).join('');
+        }
+        if (cardsEl) {
+            cardsEl.innerHTML = list.map(l => {
+                const locked = l.level > maxUnl;
+                return `<button class="om-card${locked ? ' om-locked' : ''}" data-level="${l.level}" ${locked ? 'disabled' : ''}>` +
+                    `<span class="om-card-n">${l.level}</span>` +
+                    `<span class="om-card-t">${l.title}</span>` +
+                    `<span class="om-card-d">${l.desc}</span>` +
+                    `<span class="om-card-go">${locked ? '&#128274; WIN LV ' + (l.level - 1) + ' TO UNLOCK' : 'ENTER &#9656;'}</span>` +
+                    `</button>`;
+            }).join('');
+        }
+    }
+    renderLevelUI();
+    window.addEventListener('DOMContentLoaded', renderLevelUI);
+    window.addEventListener('orrery:progress', renderLevelUI);
+
     // ---------- screens ----------
     let visible = true;
     function show(name) {
+        if (name === 'levels' || name === 'main') renderLevelUI();
         root.querySelectorAll('.om-screen').forEach(s => s.classList.toggle('om-active', s.dataset.screen === name));
-        const first = root.querySelector('.om-active .om-btn, .om-active .om-card');
+        const first = root.querySelector('.om-active .om-btn:not(:disabled), .om-active .om-card:not(:disabled)');
         if (first) first.focus({ preventScroll: true });
     }
 
     // ---------- starting the game ----------
     function applyLevel(n) {
         window.gameLevel = n;
-        if (window.tide) { window.tide.interval = n === 2 ? 8 : 12; window.tide.reset(); }
+        const cfg = window.LEVELS && window.LEVELS[n];
+        if (window.tide) {
+            window.tide.interval = cfg ? cfg.tideInterval : (n >= 2 ? 8 : 12);
+            window.tide.transition = cfg ? cfg.tideTransition : window.tide.transition;
+            window.tide.jitter = cfg ? (cfg.tideJitter || 0) : 0;
+            window.tide.strength = cfg ? cfg.tideStrength : window.tide.strength;
+            window.tide.reset();
+        }
         if (window.retro) window.retro.arms.forEach(a => {
             a.__i0 = a.__i0 || a.interval;
-            a.interval = a.__i0 * (n === 2 ? 0.7 : 1);
+            a.interval = a.__i0 * (cfg ? cfg.retroScale : (n === 2 ? 0.7 : 1));
             a.timer = a.interval;
         });
     }
@@ -167,6 +203,7 @@
         if (window.OrreryPause && window.OrreryPause.isPaused && window.OrreryPause.isPaused()) {
             window.OrreryPause.resume();
         }
+        renderLevelUI();
         root.style.display = '';
         void root.offsetWidth;
         root.classList.remove('om-hide');
@@ -179,18 +216,32 @@
     window.startLevel = start; window.openMenu = openMenu;
     root.addEventListener('click', e => {
         const lv = e.target.closest('[data-level]');
-        if (lv) return start(+lv.dataset.level);
+        if (lv) {
+            const n = +lv.dataset.level;
+            if (lv.disabled || (window.OrreryProgress && !window.OrreryProgress.isUnlocked(n))) return;
+            return start(n);
+        }
         const a = e.target.closest('[data-action]');
         if (!a) return;
         const act = a.dataset.action;
-        if (act === 'play') start(window.gameLevel || 1);
+        if (act === 'play') start(Math.min(unlockedLevel(), window.gameLevel || 1));
         else if (act === 'how') show('how');
         else if (act === 'levels') show('levels');
         else if (act === 'back') show('main');
     });
 
-    // keys: block the game's controls while the menu is open
+    // keys: Shift+1..5 debug level jump + block game controls while menu is open
     window.addEventListener('keydown', e => {
+        if (e.shiftKey && !e.repeat && e.code && /^Digit[1-5]$/.test(e.code)) {
+            const n = +e.code.slice(5);
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (window.OrreryProgress) window.OrreryProgress.unlock(n);
+            const es = document.getElementById('es-screen');
+            if (es) es.remove();
+            start(n);
+            return;
+        }
         if (!visible) {
             if (e.key.toLowerCase() === 'm' && !e.repeat) openMenu();
             return;
@@ -199,7 +250,7 @@
         const active = root.querySelector('.om-active');
         if (e.key === 'Escape' && active && active.dataset.screen !== 'main') { show('main'); return; }
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-            const items = [...root.querySelectorAll('.om-active .om-btn, .om-active .om-card')];
+            const items = [...root.querySelectorAll('.om-active .om-btn:not(:disabled), .om-active .om-card:not(:disabled)')];
             let i = items.indexOf(document.activeElement);
             const fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';
             i = i < 0 ? (fwd ? 0 : items.length - 1) : (i + (fwd ? 1 : -1) + items.length) % items.length;

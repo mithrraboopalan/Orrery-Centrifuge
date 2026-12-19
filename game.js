@@ -121,6 +121,20 @@
         glow: "rgba(255, 210, 77, 0.55)",
         spawnWeight: 0.2,
       },
+      cobalt: {
+        id: "cobalt",
+        label: "Cobalt",
+        symbol: "Co",
+        shape: "star4",
+        minSize: 4.4,
+        maxSize: 5.6,
+        mass: 1.22,
+        colorLight: "#c4d2ff",
+        colorMid: "#6c8cff",
+        colorDark: "#24357a",
+        glow: "rgba(108, 140, 255, 0.5)",
+        spawnWeight: 0.22,
+      },
     }),
 
     ORE_SIMULATION: Object.freeze({
@@ -339,6 +353,16 @@
       if (dist > 1e-5) {
         nx = dx / dist;
         ny = dy / dist;
+      } else if (shape === "star4") {
+        // 4-point cobalt facet star
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
       } else {
         const segLen = Math.sqrt(seg.lenSq) || 1;
         nx = -seg.aby / segLen;
@@ -533,7 +557,17 @@
 
         if (i === 0) {
           ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-        } else {
+        } else if (shape === "star4") {
+        // 4-point cobalt facet star
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      } else {
           ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
         }
         ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
@@ -1162,6 +1196,16 @@
           this.state.rotationSpeeds.arms[i].primarySpeed = hubSpeed;
           this.state.rotationSpeeds.arms[i].epicycleSpeed = epiSpeed;
         }
+      } else if (shape === "star4") {
+        // 4-point cobalt facet star
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
       } else {
         for (let i = 0; i < this.config.armCount; i++) {
           this.state.rotationSpeeds.arms[i].primarySpeed = 0;
@@ -1604,20 +1648,50 @@
         copper: 0,
         iron: 0,
         gold: 0,
+        cobalt: 0,
       };
+      this.allowedTypes = ["copper", "iron", "gold"];
+      this.spawnRate = 0;
+      this.spawnCap = CONFIG.ORE_SIMULATION.PARTICLE_COUNT;
+      this._spawnAcc = 0;
 
       this._seedInitialParticles();
     }
 
     _pickOreType() {
-      const types = Object.values(CONFIG.ORE_TYPES);
-      const roll = Math.random();
+      const allowed = this.allowedTypes && this.allowedTypes.length ? this.allowedTypes : ["copper", "iron", "gold"];
+      const types = Object.values(CONFIG.ORE_TYPES).filter((t) => allowed.indexOf(t.id) !== -1);
+      const list = types.length ? types : [CONFIG.ORE_TYPES.copper];
+      let totalWeight = 0;
+      for (let i = 0; i < list.length; i++) totalWeight += list[i].spawnWeight;
+      const roll = Math.random() * (totalWeight || 1);
       let cumulative = 0;
-      for (let i = 0; i < types.length; i++) {
-        cumulative += types[i].spawnWeight;
-        if (roll <= cumulative) return types[i];
+      for (let i = 0; i < list.length; i++) {
+        cumulative += list[i].spawnWeight;
+        if (roll <= cumulative) return list[i];
       }
-      return types[0];
+      return list[0];
+    }
+
+    setLevelConfig({ oreTypes, oreSpawnRate, oreCap } = {}) {
+      this.allowedTypes = Array.isArray(oreTypes) && oreTypes.length ? oreTypes.slice() : ["copper", "iron", "gold"];
+      this.spawnRate = Math.max(0, Number(oreSpawnRate) || 0);
+      this.spawnCap = Math.max(6, Math.round(oreCap || CONFIG.ORE_SIMULATION.PARTICLE_COUNT));
+      this._spawnAcc = 0;
+
+      // Ensure existing particles match allowed types for this level and respect cap
+      if (this.particles.length > this.spawnCap) {
+        this.particles.length = this.spawnCap;
+      }
+      for (let i = 0; i < this.particles.length; i++) {
+        if (this.allowedTypes.indexOf(this.particles[i].type) === -1) {
+          this._recycleParticle(this.particles[i]);
+        }
+      }
+      const targetSeed = Math.min(this.spawnCap, CONFIG.ORE_SIMULATION.PARTICLE_COUNT);
+      while (this.particles.length < targetSeed) {
+        this.particles.push(this._createParticle());
+      }
     }
 
     _createParticle(typeSpec = this._pickOreType(), spawnAngle = Math.random() * Math.PI * 2) {
@@ -1664,7 +1738,8 @@
 
     _seedInitialParticles() {
       this.particles = [];
-      for (let i = 0; i < CONFIG.ORE_SIMULATION.PARTICLE_COUNT; i++) {
+      const count = Math.min(this.spawnCap || CONFIG.ORE_SIMULATION.PARTICLE_COUNT, CONFIG.ORE_SIMULATION.PARTICLE_COUNT);
+      for (let i = 0; i < count; i++) {
         this.particles.push(this._createParticle());
       }
     }
@@ -1673,8 +1748,10 @@
       this.collectedTotals.copper = 0;
       this.collectedTotals.iron = 0;
       this.collectedTotals.gold = 0;
+      this.collectedTotals.cobalt = 0;
       this.sparks = [];
       this.hoveredParticle = null;
+      this._spawnAcc = 0;
       this._seedInitialParticles();
     }
 
@@ -2025,6 +2102,19 @@
       const primary = this.centrifugeSystem.getPrimary();
       this.hoveredParticle = null;
 
+      // Timed per-level ore injection up to configured oreCap
+      if (!isPaused && this.spawnRate > 0) {
+        this._spawnAcc += this.spawnRate * dt;
+        while (this._spawnAcc >= 1) {
+          this._spawnAcc -= 1;
+          if (this.particles.length < this.spawnCap) {
+            const p = this._createParticle(this._pickOreType());
+            p.flashTimer = 0.2;
+            this.particles.push(p);
+          }
+        }
+      }
+
       // Decay collision impact sparks
       for (let i = this.sparks.length - 1; i >= 0; i--) {
         this.sparks[i].life -= dt * 4.5;
@@ -2309,6 +2399,16 @@
           const jitter = i % 2 === 0 ? 1.04 : 0.9;
           const px = Math.cos(a) * r * jitter;
           const py = Math.sin(a) * r * jitter;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      } else if (shape === "star4") {
+        // 4-point cobalt facet star
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
           if (i === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
@@ -3228,7 +3328,17 @@
       if (this.input.wasKeyPressed("KeyR")) {
         if (typeof window.restartCurrentLevel === "function") {
           window.restartCurrentLevel();
-        } else {
+        } else if (shape === "star4") {
+        // 4-point cobalt facet star
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+      } else {
           this.restart();
         }
       }

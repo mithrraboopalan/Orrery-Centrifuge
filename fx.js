@@ -13,7 +13,7 @@
         intensity: 1             // 0.5 = calmer, 1.5 = flashier
     };
     const COL = {
-        Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f', brass: '#ffcf6e', hot: '#fff3c4',
+        Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f', Co: '#6c8cff', brass: '#ffcf6e', hot: '#fff3c4',
         ebb: '#4fc3f7', flood: '#ffb74d'
     };
     const ANGLE_KEYS = ['angle', 'rotation', 'theta', 'phase', 'armAngle', 'currentAngle'];
@@ -105,7 +105,7 @@
             if (v && typeof v === 'object') v = v.symbol || v.name || v.id;
             if (typeof v !== 'string') continue;
             const s = v.toLowerCase();
-            k = /^(cu|copper)/.test(s) ? 'Cu' : /^(fe|iron)/.test(s) ? 'Fe' : /^(au|gold)/.test(s) ? 'Au' : null;
+            k = /^(cu|copper)/.test(s) ? 'Cu' : /^(fe|iron)/.test(s) ? 'Fe' : /^(au|gold)/.test(s) ? 'Au' : /^(co|cobalt)/.test(s) ? 'Co' : null;
             if (k) break;
         }
         return (p.__fk = k || 'brass');

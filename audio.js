@@ -109,7 +109,7 @@
             tone(1180, 0.01, 0.3, { gain: 0.04, type: 'triangle' });
         },
         collect(kind, delay) {                             // ore lands in its collector
-            const notes = { Cu: [523.25, 784], Fe: [659.25, 987.77], Au: [783.99, 1174.66, 1567.98] }[kind] || [660, 990];
+            const notes = { Cu: [523.25, 784], Fe: [659.25, 987.77], Au: [783.99, 1174.66, 1567.98], Co: [587.33, 880, 1174.66] }[kind] || [660, 990];
             notes.forEach((f, i) => tone(f, (delay || 0) + i * 0.045, 0.4 - i * 0.07, { gain: 0.14 - i * 0.03, attack: 0.004 }));
             noise(delay || 0, 0.09, 5200, 2600, 6, 0.04);
         },
@@ -175,7 +175,7 @@
     }
 
     // ---------- main loop ----------
-    const prevCounts = { Cu: 0, Fe: 0, Au: 0 };
+    const prevCounts = { Cu: 0, Fe: 0, Au: 0, Co: 0 };
     const vel = new WeakMap();
     const retroDir = [];
     let prevObj = null, lastTide = null, lastSec = null, lastHit = 0, lastClunk = 0, tickAcc = 0, quietUntil = 0, warned = false;
@@ -199,8 +199,8 @@
 
         const cs = window.collectorStats, c = cs && cs.counts;       // ore collected
         if (c) {
-            if (prevObj !== c) { prevObj = c;['Cu', 'Fe', 'Au'].forEach(k => { prevCounts[k] = c[k] | 0; }); }
-            else['Cu', 'Fe', 'Au'].forEach(k => {
+            if (prevObj !== c) { prevObj = c;['Cu', 'Fe', 'Au', 'Co'].forEach(k => { prevCounts[k] = c[k] | 0; }); }
+            else['Cu', 'Fe', 'Au', 'Co'].forEach(k => {
                 const inc = (c[k] | 0) - prevCounts[k];
                 if (inc > 0 && live && running) for (let i = 0; i < Math.min(inc, 3); i++) S.collect(k, i * 0.07);
                 prevCounts[k] = c[k] | 0;

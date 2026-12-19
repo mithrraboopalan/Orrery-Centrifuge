@@ -4,27 +4,7 @@
     const CX = 640, CY = 360;
     const CARD = { w: 216, h: 126 };   // docked status card dimensions (top-left column)
 
-    // ---------- one table to tune both levels ----------
-    const LEVELS = {
-        1: {
-            name: 'APPRENTICE', color: '#81c784',
-            time: 240,                                   // seconds allowed
-            tideInterval: 20, tideTransition: 2, tideStrength: 45,   // slow, gentle tide
-            armScale: 0.7, retroScale: 1, reverse: false,            // slow, steady arms
-            turbulence: 0, pulse: 0,                                 // smooth ore movement
-            maxInPlay: 14, vmax: 240,                                // fewer particles
-            lives: 3, mistakesPerLife: 4, grace: 8, mistakeDiv: 3
-        },                          // 12 mistakes allowed
-        2: {
-            name: 'MASTER', color: '#ef9a9a',
-            time: 180,
-            tideInterval: 8, tideTransition: 0.9, tideStrength: 100, // fast, strong tide
-            armScale: 1.2, retroScale: 0.6, reverse: true,           // fast arms, early reversals
-            turbulence: 45, pulse: 35,                               // wobbling, pulsing ore
-            maxInPlay: 30, vmax: 320,
-            lives: 3, mistakesPerLife: 4, grace: 6, mistakeDiv: 3
-        }                           // 9 mistakes allowed
-    };
+    const getLevelCfg = n => (window.LEVELS && window.LEVELS[n]) || null;
 
     const S = {
         level: 0, cfg: null, active: false, over: false, failed: false, paused: false,
@@ -36,7 +16,7 @@
     const mistakesNow = () => (window.collectorStats && typeof window.collectorStats.rejected === 'number')
         ? window.collectorStats.rejected : 0;
     const usedMistakes = () => Math.floor(Math.max(0, mistakesNow() - S.base) / S.cfg.mistakeDiv);
-    const allowed = () => S.cfg.lives * S.cfg.mistakesPerLife;
+    const allowed = () => S.cfg.mistakeLimit != null ? S.cfg.mistakeLimit : S.cfg.lives * S.cfg.mistakesPerLife;
     const menuOpen = () => {
         const m = document.getElementById('orrery-menu');
         return !!m && m.style.display !== 'none' && !m.classList.contains('om-hide');
@@ -53,23 +33,33 @@
 
     // ---------- apply a level's difficulty ----------
     function apply(n) {
-        const cfg = LEVELS[n];
+        const cfg = getLevelCfg(n);
         if (!cfg) { S.active = false; closeBriefing(); return; }
+        const timeLim = cfg.timeLimit != null ? cfg.timeLimit : cfg.time;
+        const armScale = cfg.armSpeed != null ? cfg.armSpeed : cfg.armScale;
         removeFail();
         Object.assign(S, {
             level: n, cfg, active: true, over: false, failed: false, paused: true,
-            left: cfg.time, time: 0, brief: 0, idle: 0, lastSig: null
+            left: timeLim, time: 0, brief: 0, idle: 0, lastSig: null
         });
         S.base = mistakesNow();
         const t = window.tide;
         if (t) {
             wrapTide(t);
             t.interval = cfg.tideInterval; t.transition = cfg.tideTransition; t.strength = cfg.tideStrength;
+            t.jitter = cfg.tideJitter || 0;
             t.reset();
+        }
+        if (window.oreSys && typeof window.oreSys.setLevelConfig === 'function') {
+            window.oreSys.setLevelConfig({
+                oreTypes: cfg.oreTypes,
+                oreSpawnRate: cfg.oreSpawnRate,
+                oreCap: cfg.oreCap
+            });
         }
         if (window.retro) window.retro.arms.forEach(a => {
             if (a.__bs0 === undefined) a.__bs0 = a.baseSpeed;
-            a.baseSpeed = a.__bs0 * cfg.armScale;
+            a.baseSpeed = a.__bs0 * armScale;
             a.accel = a.baseSpeed / 1.5;
             a.omega = (a.omega < 0 ? -1 : 1) * a.baseSpeed;
             a.__i0 = a.__i0 || a.interval;
@@ -90,7 +80,8 @@
         const sys = window.oreSys, cfg = S.cfg;
         if (!sys || !sys.particles) return;
         const list = sys.particles;
-        if (list.length > cfg.maxInPlay) list.length = cfg.maxInPlay;
+        const cap = cfg.oreCap != null ? cfg.oreCap : cfg.maxInPlay;
+        if (cap && list.length > cap) list.length = cap;
         const tideHooked = performance.now() - lastTideCall < 400;
         for (const p of list) {
             const P = p.position && typeof p.position.x === 'number' ? p.position : p;
@@ -155,9 +146,12 @@
     function fail(reason) {
         S.over = true; S.failed = true;
         if (window.oreSys && window.oreSys.particles) window.oreSys.particles.length = 0;   // nothing can be completed now
-        const cnt = window.collectorStats ? window.collectorStats.counts : { Cu: 0, Fe: 0, Au: 0 };
-        const spent = Math.round(S.cfg.time - Math.max(0, S.left));
+        const cnt = window.collectorStats ? window.collectorStats.counts : { Cu: 0, Fe: 0, Au: 0, Co: 0 };
+        const timeLim = S.cfg.timeLimit != null ? S.cfg.timeLimit : S.cfg.time;
+        const spent = Math.round(timeLim - Math.max(0, S.left));
         const isTime = reason === 'time';
+        const oreText = `Copper ${cnt.Cu | 0} &nbsp; Iron ${cnt.Fe | 0} &nbsp; Gold ${cnt.Au | 0}` +
+            (S.cfg.oreTypes && S.cfg.oreTypes.includes('cobalt') ? ` &nbsp; Cobalt ${cnt.Co | 0}` : '');
         failBox = document.createElement('div');
         failBox.id = 'lv-fail';
         failBox.innerHTML = `<div class="lf-box">
@@ -165,11 +159,11 @@
       <h2>${isTime ? 'THE TIDE RAN OUT' : 'MECHANISM JAMMED'}</h2>
       <p>${isTime ? 'The clock reached zero before every collector was filled.'
                 : 'Too much ore went into the wrong collectors and the gears seized.'}</p>
-      <div class="lf-stats">Level ${S.level} &middot; ${S.cfg.name}<br>
-      Copper ${cnt.Cu} &nbsp; Iron ${cnt.Fe} &nbsp; Gold ${cnt.Au}<br>
+      <div class="lf-stats">Level ${S.level} &middot; ${S.cfg.title || S.cfg.name}<br>
+      ${oreText}<br>
       Mistakes ${Math.min(usedMistakes(), allowed())}/${allowed()} &nbsp; Time ${fmt(spent)}</div>
       <button class="lf-main" data-a="retry">Retry Level ${S.level}</button>
-      ${S.level === 2 ? '<button data-a="l1">Practice Level 1</button>' : ''}
+      ${S.level > 1 ? `<button data-a="prev">Previous Level (${S.level - 1})</button>` : ''}
       <button data-a="menu">Main Menu</button></div>`;
         document.body.appendChild(failBox);
         failBox.querySelector('[data-a="retry"]').focus();
@@ -179,14 +173,14 @@
             const a = b.dataset.a, n = S.level;
             removeFail();
             if (a === 'retry') go(n);
-            else if (a === 'l1') go(1);
+            else if (a === 'prev') go(Math.max(1, n - 1));
             else if (a === 'menu' && window.openMenu) window.openMenu();
         });
     }
     window.addEventListener('keydown', e => {
         if (failBox && e.key === 'Enter') { e.stopImmediatePropagation(); e.preventDefault(); const n = S.level; removeFail(); go(n); return; }
         if (S.active && !S.over && e.key.toLowerCase() === 'r') {        // R = restart the epoch: fresh timer and mistakes
-            S.left = S.cfg.time;
+            S.left = S.cfg.timeLimit != null ? S.cfg.timeLimit : S.cfg.time;
             setTimeout(() => { S.base = mistakesNow(); }, 60);
         }
     }, true);
@@ -225,6 +219,8 @@
         cardCanvas.style.display = 'block';
 
         const cfg = S.cfg, { w, h } = CARD;
+        const timeLim = cfg.timeLimit != null ? cfg.timeLimit : cfg.time;
+        const cap = cfg.oreCap != null ? cfg.oreCap : cfg.maxInPlay;
         const used = usedMistakes(), max = allowed();
         const lowTime = S.left < 20, hot = used >= max * 0.75;
         const blink = 0.6 + 0.4 * Math.sin(S.time * 8);
@@ -236,7 +232,7 @@
         dc.beginPath(); dc.roundRect(5, 4, w - 10, h - 8, 5); dc.stroke();
 
         dc.textAlign = 'left'; dc.font = 'bold 9.5px serif'; dc.fillStyle = cfg.color;
-        dc.fillText('LEVEL ' + S.level + ' · ' + cfg.name, 10, 15);
+        dc.fillText('L' + S.level + ' · ' + (cfg.title || cfg.name).toUpperCase(), 10, 15);
 
         dc.fillStyle = '#d4af37'; dc.font = 'bold 9px serif'; dc.fillText('TIME LEFT', 10, 33);
         dc.textAlign = 'right'; dc.font = 'bold 16px monospace';
@@ -244,7 +240,7 @@
         dc.fillStyle = lowTime ? '#ef5350' : '#f5d76e';
         dc.fillText(fmt(S.left), w - 10, 34);
         dc.globalAlpha = 1;
-        bar(dc, 10, 41, w - 20, S.left / cfg.time, lowTime ? '#ef5350' : '#d4af37');
+        bar(dc, 10, 41, w - 20, S.left / timeLim, lowTime ? '#ef5350' : '#d4af37');
 
         dc.textAlign = 'left'; dc.fillStyle = '#d4af37'; dc.font = 'bold 9px serif'; dc.fillText('MISTAKES', 10, 62);
         dc.textAlign = 'right'; dc.font = 'bold 11px monospace'; dc.fillStyle = hot ? '#ef5350' : '#e8dcb5';
@@ -252,24 +248,33 @@
         bar(dc, 10, 69, w - 20, used / max, hot ? '#ef5350' : '#ffb74d');
 
         dc.textAlign = 'left'; dc.font = '9px monospace'; dc.fillStyle = '#cbbf94';
-        dc.fillText('Tide ' + cfg.tideInterval + 's · ' + currentLabel(cfg.tideStrength) + ' current', 10, 91);
-        dc.fillText('Ore cap ' + cfg.maxInPlay + ' · ' + (cfg.reverse ? 'arms reverse' : 'steady arms'), 10, 104);
+        const jitterTxt = cfg.tideJitter ? ' (±' + cfg.tideJitter + 's)' : '';
+        dc.fillText('Tide ' + cfg.tideInterval + 's' + jitterTxt + ' · ' + currentLabel(cfg.tideStrength), 10, 90);
+        dc.fillText('Cap ' + cap + ' · ' + (cfg.reverse ? 'arms reverse' : 'steady arm'), 10, 102);
 
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
-        if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 10, 117); }
-        else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 10, 117); dc.globalAlpha = 1; }
+        if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 10, 116); }
+        else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 10, 116); dc.globalAlpha = 1; }
+        else if (cfg.tip) {
+            dc.fillStyle = '#9c9273'; dc.font = '8.5px monospace';
+            dc.fillText(cfg.tip.slice(0, 34), 10, 116);
+        }
         dc.restore();
     }
 
     function briefLines(cfg) {
-        return [
-            'Time limit: ' + fmt(cfg.time),
-            'Mistakes allowed: ' + cfg.lives * cfg.mistakesPerLife + ' (wrong ore in a collector)',
-            'Tide flips every ' + cfg.tideInterval + 's, ' + currentLabel(cfg.tideStrength).toLowerCase() + ' current',
-            cfg.turbulence ? 'Ore wobbles and pulses, so it is harder to predict' : 'Ore moves smoothly and predictably',
-            'Up to ' + cfg.maxInPlay + ' ore in play',
-            cfg.reverse ? 'Planetary arms reverse every few seconds' : 'Arms keep a steady direction'
+        const timeLim = cfg.timeLimit != null ? cfg.timeLimit : cfg.time;
+        const cap = cfg.oreCap != null ? cfg.oreCap : cfg.maxInPlay;
+        const maxM = cfg.mistakeLimit != null ? cfg.mistakeLimit : cfg.lives * cfg.mistakesPerLife;
+        const lines = [
+            'Time limit: ' + fmt(timeLim) + ' · Mistakes allowed: ' + maxM,
+            'Tide flips every ' + cfg.tideInterval + 's' + (cfg.tideJitter ? ' (±' + cfg.tideJitter + 's jitter)' : '') + ', ' + currentLabel(cfg.tideStrength).toLowerCase() + ' current',
+            cfg.lanes === 2 ? 'Dual lanes A & B · gate open ' + Math.round((cfg.gateOpenFraction || 1) * 100) + '% of each tide' : 'Single outer collector ring (tutorial)',
+            'Chamber cap: ' + cap + ' · ' + (cfg.reverse ? '3 planetary arms reverse' : '1 steady planetary arm')
         ];
+        if (cfg.oreTypes && cfg.oreTypes.includes('cobalt')) lines.push('4 ore types active: Cu, Fe, Au, Cobalt (Co)');
+        if (cfg.preciseSplit) lines.push('Grand Orrery rule: collectors reject overflow past exact quota');
+        return lines;
     }
 
     // ---------- dismissible Mission Briefing modal card (pauses game until OK / Start) ----------
@@ -293,7 +298,7 @@
         const titleEl = briefEl.querySelector('#mb-title');
         const listEl = briefEl.querySelector('#mb-list');
         if (titleEl) {
-            titleEl.textContent = 'LEVEL ' + level + ' · ' + cfg.name;
+            titleEl.textContent = 'LEVEL ' + level + ' · ' + (cfg.title || cfg.name).toUpperCase();
             titleEl.style.color = cfg.color;
         }
         if (listEl) {
@@ -369,5 +374,8 @@
     })(last);
 
     window.effMistakes = () => (S.active ? usedMistakes() : null);
-    window.difficulty = { LEVELS, state: S };    // for tuning in the console
+    window.difficulty = {
+        get LEVELS() { return window.LEVELS; },
+        state: S
+    };    // for tuning in the console
 })();
