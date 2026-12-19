@@ -36,10 +36,11 @@
         return null;
     }
     function kindOf(p) {
-        if (p.__k !== undefined) return p.__k;
+        if (p.__k !== undefined && p.__kType === p.type) return p.__k;
         let k = null;
         for (const key of KEYS) { k = toKind(p[key]); if (k) break; }
         p.__k = k;
+        p.__kType = p.type;
         if (!logged) { logged = true; console.log('collectors: ore keys', Object.keys(p), 'detected kind:', k); }
         return k;
     }
@@ -56,6 +57,7 @@
 
     // ---------- game logic ----------
     function process(dt) {
+        if (window.laneMode) return;
         const sys = window.oreSys;
         if (!sys || !sys.particles) return;
         const list = sys.particles;

@@ -19,6 +19,11 @@
 
     const S = {
         active: false, done: false, time: 0, t0: 0, mistakes: 0,
+        debug: false,
+        gates: {
+            A: { state: 'OPEN', accepting: true, cycles: 0 },
+            B: { state: 'CLOSED', accepting: false, cycles: 0 }
+        },
         lane: { A: { Cu: 0, Fe: 0, Au: 0 }, B: { Cu: 0, Fe: 0, Au: 0 } },
         flash: { A: { Cu: 0, Fe: 0, Au: 0 }, B: { Cu: 0, Fe: 0, Au: 0 } }
     };
@@ -26,10 +31,46 @@
     const shared = { counts: { Cu: 0, Fe: 0, Au: 0 }, get rejected() { return S.mistakes; } };
     const fx = [];
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-    const ringR = () => (window.collectorRing ? window.collectorRing() : 300);
+    const chamberOuterR = () => {
+        const c = window.centSys && window.centSys.centrifuges && window.centSys.centrifuges[0];
+        return c && c.config && typeof c.config.outerBoundaryRadius === 'number'
+            ? c.config.outerBoundaryRadius
+            : 290;
+    };
+    // Keep collector ring radius strictly reachable inside the centrifuge outer chamber wall
+    const ringR = () => {
+        const maxReachable = chamberOuterR() - 4;
+        return window.collectorRing ? Math.min(window.collectorRing(), maxReachable) : maxReachable;
+    };
     const gateOpen = k => !window.tide || window.tide.state === CFG.lanes[k].gate;
     const laneDone = k => Object.keys(CFG.targets).every(o => S.lane[k][o] >= CFG.targets[o]);
     const inSector = (deg, ang) => Math.abs(wrap(ang - deg * Math.PI / 180)) <= CFG.halfWidth;
+
+    function syncGates(resetCycles = false) {
+        ['A', 'B'].forEach(k => {
+            const open = gateOpen(k);
+            const nextState = open ? 'OPEN' : 'CLOSED';
+            const g = S.gates[k];
+            if (resetCycles) {
+                g.state = nextState;
+                g.accepting = open;
+                g.cycles = 0;
+                return;
+            }
+            if (g.state !== nextState) {
+                g.state = nextState;
+                g.accepting = open;
+                g.cycles++;
+                if (S.debug) {
+                    console.log(
+                        `[Level2 Gate] Lane ${k} -> ${g.state} | accepting=${g.accepting} | cycle=${g.cycles} | tide=${window.tide ? window.tide.state : 'N/A'}`
+                    );
+                }
+            } else {
+                g.accepting = open;
+            }
+        });
+    }
 
     function toKind(v) {
         if (v && typeof v === 'object') v = v.symbol || v.name || v.id || v.type;
@@ -41,10 +82,21 @@
         return null;
     }
     function kindOf(p) {
-        if (p.__k2 !== undefined) { p.__k = null; return p.__k2; }
+        if (p.__k2 !== undefined && p.__type2 === p.type) {
+            p.__k = null;
+            return p.__k2;
+        }
+        // Reset per-particle lane cache when a particle object is recycled with a new type
+        if (p.__type2 !== undefined && p.__type2 !== p.type) {
+            p.__lane = null;
+            p.__m2 = false;
+            p.__rej2 = 0;
+            p.__wall = 0;
+        }
         let k = null;
         for (const key of KEYS) { k = toKind(p[key]); if (k) break; }
         p.__k2 = k;
+        p.__type2 = p.type;
         p.__k = null;
         return k;
     }
@@ -67,6 +119,7 @@
         shared.counts.Cu = shared.counts.Fe = shared.counts.Au = 0;
         S.mistakes = 0; S.done = false; S.t0 = performance.now();
         fx.length = 0; removeBox();
+        syncGates(true);
     }
     function oldOverlay(show) {
         document.querySelectorAll('canvas').forEach(cv => {
@@ -79,9 +132,17 @@
         window.collectorStats = shared;
         window.laneMode = true;
         S.active = true;
-        resetCounts();
+        if (window.oreSys && window.oreSys.particles) {
+            window.oreSys.particles.forEach(p => {
+                p.__k = null;
+                p.__lane = null;
+                p.__m2 = false;
+                p.__rej2 = 0;
+            });
+        }
         const t = window.tide;
         if (t) { t.interval = CFG.tideInterval; t.transition = CFG.tideTransition; t.reset(); }
+        resetCounts();
     }
     function deactivate() {
         oldOverlay(true);
@@ -95,7 +156,24 @@
         if (level === 2) setTimeout(activate, 300);   // after levels.js has configured the arms
         else deactivate();
     });
-    window.addEventListener('keydown', e => { if (S.active && e.key.toLowerCase() === 'r') resetCounts(); });
+    window.addEventListener('keydown', e => {
+        if (S.active && e.key.toLowerCase() === 'r') resetCounts();
+        if (e.key === 'F2' && !e.repeat) {
+            e.preventDefault();
+            S.debug = !S.debug;
+            console.log(
+                '[Level2 Debug]',
+                S.debug ? 'ON' : 'OFF',
+                {
+                    active: S.active,
+                    ringR: ringR(),
+                    tide: window.tide ? `${window.tide.state} (${window.tide.timer.toFixed(1)}s)` : 'N/A',
+                    gates: JSON.parse(JSON.stringify(S.gates)),
+                    laneCounts: JSON.parse(JSON.stringify(S.lane))
+                }
+            );
+        }
+    });
 
     // ---------- game logic ----------
     function bounceBack(P, V, dx, dy, r, R, rad) {
@@ -112,9 +190,11 @@
     function process(dt) {
         const sys = window.oreSys;
         if (!sys || !sys.particles) return;
+        syncGates(false);
         const R = ringR(), t = window.tide, list = sys.particles, now = performance.now();
         for (let i = list.length - 1; i >= 0; i--) {
             const p = list[i];
+            if (p.collectionStatus && p.collectionStatus !== 'ORBITING') continue;
             kindOf(p);
             const P = p.position && typeof p.position.x === 'number' ? p.position : p;
             const V = p.velocity && typeof p.velocity.vx === 'number' ? p.velocity : p;
@@ -148,7 +228,7 @@
             const hx = CFG.cx + Math.cos(ang) * R, hy = CFG.cy + Math.sin(ang) * R;
             let sec = null;
             for (const k of Object.keys(lane.sectors)) if (inSector(lane.sectors[k], ang)) { sec = k; break; }
-            const open = gateOpen(p.__lane);
+            const open = S.gates[p.__lane].accepting;
 
             if (sec === kind && open) {                                     // correct ore, gate open: collect
                 list.splice(i, 1);
@@ -367,6 +447,30 @@
         }
     }
 
+    function drawDebugPanel() {
+        if (!S.debug || !S.active) return;
+        const t = window.tide;
+        const lines = [
+            `[F2] LEVEL 2 GATE DEBUG   ringR=${ringR()}   tide=${t ? t.state + ' ' + Math.max(0, t.timer).toFixed(1) + 's' : 'N/A'}`,
+            `LANE A: ${S.gates.A.state.padEnd(6)} | accepting=${String(S.gates.A.accepting).padEnd(5)} | cycles=${S.gates.A.cycles} | Cu:${S.lane.A.Cu}/3 Fe:${S.lane.A.Fe}/3 Au:${S.lane.A.Au}/2`,
+            `LANE B: ${S.gates.B.state.padEnd(6)} | accepting=${String(S.gates.B.accepting).padEnd(5)} | cycles=${S.gates.B.cycles} | Cu:${S.lane.B.Cu}/3 Fe:${S.lane.B.Fe}/3 Au:${S.lane.B.Au}/2`
+        ];
+        const w = 520, h = 60, x = 20, y = L.H - h - 20;
+        c.save();
+        c.fillStyle = 'rgba(6, 10, 22, 0.92)';
+        c.strokeStyle = '#d4af37';
+        c.lineWidth = 1.5;
+        c.beginPath(); c.roundRect(x, y, w, h, 6); c.fill(); c.stroke();
+        c.font = 'bold 10.5px monospace';
+        c.textAlign = 'left';
+        lines.forEach((line, idx) => {
+            c.fillStyle = idx === 0 ? '#f5d76e'
+                : (idx === 1 ? (S.gates.A.accepting ? '#4dd0e1' : '#ffb74d') : (S.gates.B.accepting ? '#f48fb1' : '#ffb74d'));
+            c.fillText(line, x + 10, y + 17 + idx * 16);
+        });
+        c.restore();
+    }
+
     let last = performance.now();
     (function loop(now) {
         requestAnimationFrame(loop);
@@ -389,5 +493,12 @@
         if (!S.done && !paused) process(dt);
         drawLanes(paused ? 0 : dt);
         drawFx(paused ? 0 : dt);
+        drawDebugPanel();
     })(last);
+
+    window.level2Debug = {
+        state: S,
+        ringR,
+        toggle: () => { S.debug = !S.debug; return S.debug; }
+    };
 })();

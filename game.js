@@ -1725,6 +1725,14 @@
       particle.collectProgress = 0;
       particle.respawnTimer = 0;
       particle.flashTimer = 0.25;
+      delete particle.__k;
+      delete particle.__kType;
+      delete particle.__k2;
+      delete particle.__type2;
+      delete particle.__lane;
+      delete particle.__m2;
+      delete particle.__rej2;
+      delete particle.__wall;
     }
 
     _emitSpark(x, y, color = CONFIG.PALETTE.brassHighlight) {
