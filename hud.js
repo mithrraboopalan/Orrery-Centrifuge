@@ -18,6 +18,7 @@
     };
 
     window.gameLevel = window.gameLevel || 1;
+    window.orreryCarryScore = window.orreryCarryScore || 0;
     window.hudCfg = CFG;
     window.hudVisible = true;
 
@@ -348,6 +349,7 @@
     window.addEventListener('orrery:start', () => {
         P.paused = false;
         P.confirming = false;
+        shownScore = window.orreryCarryScore || 0;
         syncGamePauseState();
         updateLayout();
         renderPauseUI();
@@ -366,7 +368,8 @@
             : (cs ? cs.rejected : 0);
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
         const collected = (counts.Cu || 0) + (counts.Fe || 0) + (counts.Au || 0) + co;
-        const score = Math.max(0, (counts.Cu || 0) * CFG.points.Cu + (counts.Fe || 0) * CFG.points.Fe +
+        const carry = window.orreryCarryScore || 0;
+        const score = Math.max(0, carry + (counts.Cu || 0) * CFG.points.Cu + (counts.Fe || 0) * CFG.points.Fe +
             (counts.Au || 0) * CFG.points.Au + co * CFG.points.Co - mistakes * CFG.mistakePenalty);
         const lives = Math.max(0, CFG.maxLives - Math.floor(mistakes / CFG.mistakesPerLife));
         return { counts, mistakes, inPlay, collected, total: inPlay + collected, score, lives };

@@ -179,6 +179,7 @@
             document.body.dispatchEvent(new KeyboardEvent(t, { key, code, bubbles: true })));
     }
     function start(level) {
+        if (level === 1) window.orreryCarryScore = 0;
         if (window.OrreryPause && window.OrreryPause.resume) {
             window.OrreryPause.resume();
         }

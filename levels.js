@@ -20,6 +20,7 @@
             lives: 3,
             mistakesPerLife: 4,
             mistakeDiv: 3,
+            mistakeCooldown: 0.5,
             grace: 8,
             tideInterval: 20,
             tideJitter: 0,
@@ -49,17 +50,18 @@
             desc: 'Dual gated lanes A & B, 3 planetary arms, retrograde reversals, and fast tides.',
             tip: 'EBB feeds Lane A · FLOOD feeds Lane B.',
             timeLimit: 180,
-            mistakeLimit: 12,
-            lives: 3,
-            mistakesPerLife: 4,
+            mistakeLimit: 20,
+            lives: 4,
+            mistakesPerLife: 5,
             mistakeDiv: 3,
+            mistakeCooldown: 0.5,
             grace: 6,
             tideInterval: 8,
             tideJitter: 0,
             tideTransition: 0.9,
             tideStrength: 100,
             oreTypes: ['copper', 'iron', 'gold'],
-            oreSpawnRate: 1.1,
+            oreSpawnRate: 0.82,
             oreCap: 30,
             targets: { Cu: 3, Fe: 3, Au: 2 },
             lanes: 2,
@@ -70,7 +72,7 @@
             reverse: true,
             turbulence: 45,
             pulse: 35,
-            vmax: 320,
+            vmax: 272,
             preciseSplit: false
         },
         3: {
@@ -86,6 +88,7 @@
             lives: 3,
             mistakesPerLife: 3,
             mistakeDiv: 3,
+            mistakeCooldown: 0.5,
             grace: 5,
             tideInterval: 6.5,
             tideJitter: 0,
@@ -119,6 +122,7 @@
             lives: 3,
             mistakesPerLife: 2,
             mistakeDiv: 3,
+            mistakeCooldown: 0.5,
             grace: 4,
             tideInterval: 5.5,
             tideJitter: 0,
@@ -152,6 +156,7 @@
             lives: 2,
             mistakesPerLife: 2,
             mistakeDiv: 2,
+            mistakeCooldown: 0.5,
             grace: 3.5,
             tideInterval: 4.5,
             tideJitter: 1.5,
@@ -521,7 +526,7 @@
             S.stepT += dt;
             const st = STEPS[S.step];
             if (S.step < STEPS.length - 1 && (st.done() || S.stepT > CFG.stepTimeout)) { S.step++; S.stepT = 0; }
-            if (goalsMet() && S.tideFlipped) complete();
+            if (goalsMet()) complete();
         }
         drawCard();
         if (S.banner > 0) drawBanner(ctx, paused ? 0 : dt);

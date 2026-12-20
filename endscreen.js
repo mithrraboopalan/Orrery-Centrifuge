@@ -116,9 +116,10 @@
         const used = cfgL ? limit - left : (performance.now() - S.startT) / 1000;
         const hc = window.hudCfg, pts = (hc && hc.points) || CFG.points, pen = hc && hc.mistakePenalty != null ? hc.mistakePenalty : CFG.penalty;
         const orePts = counts.Cu * pts.Cu + counts.Fe * pts.Fe + counts.Au * pts.Au + counts.Co * (pts.Co || 25);
-        const penalty = Math.min(orePts, mistakes * pen);
+        const carry = window.orreryCarryScore || 0;
+        const penalty = Math.min(carry + orePts, mistakes * pen);
         const bonus = win ? Math.round(left) * CFG.timeBonusPerSecond : 0;
-        const total = orePts - penalty + bonus;
+        const total = carry + orePts - penalty + bonus;
         const ratio = allowed ? mistakes / allowed : 0;
         const stars = ratio <= CFG.stars[0] ? 3 : ratio <= CFG.stars[1] ? 2 : 1;
         const hasNext = win && (window.LEVELS ? !!window.LEVELS[level + 1] : (D && D.LEVELS ? !!D.LEVELS[level + 1] : level < 5));
@@ -142,7 +143,7 @@
         const activeOres = cfgL && cfgL.targets ? Object.keys(cfgL.targets) : ['Cu', 'Fe', 'Au'];
         return {
             win, reason, level, name: cfgL ? (cfgL.title || cfgL.name) : '', counts, activeOres, mistakes, allowed, limit, used, left,
-            orePts, penalty, bonus, total, stars, hasNext, best, newBest, campaignTime, campaignMistakes
+            carry, orePts, penalty, bonus, total, stars, hasNext, best, newBest, campaignTime, campaignMistakes
         };
     }
 
@@ -211,14 +212,23 @@
     }
     function act(a) {
         const level = S.ctx ? S.ctx.level : 1;
+        const prevTotal = S.ctx ? S.ctx.total : 0;
         closeScreen();
         if (a === 'menu') {
+            window.orreryCarryScore = 0;
             if (window.openMenu) window.openMenu();        // the game stays frozen behind the menu until Play is pressed
             else location.reload();
             return;
         }
+        if (a === 'next') {
+            window.orreryCarryScore = prevTotal;
+        } else if (a === 'playagain') {
+            window.orreryCarryScore = 0;
+        } else if (a === 'restart' && level === 1) {
+            window.orreryCarryScore = 0;
+        }
         unfreeze();                                      // unfreeze first, then reset
-        go(a === 'next' ? level + 1 : level);
+        go(a === 'next' ? level + 1 : (a === 'playagain' ? 1 : level));
     }
 
     function show(d) {
@@ -226,17 +236,22 @@
         const el = document.createElement('div');
         el.id = 'es-screen';
         el.className = d.win ? 'es-win' : 'es-lose';
+        const isL1Win = d.win && d.level === 1;
+        const isL2Win = d.win && d.level === 2;
         const isFinalWin = d.win && !d.hasNext;
         const eyebrow = 'LEVEL ' + d.level + (d.name ? '  -  ' + d.name : '');
         const sub = d.win
-            ? (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
-                : 'All five chambers are harmonized in precision balance!')
+            ? (isL1Win ? 'Copper, Iron, and Gold sorted! Ready for the Dual-Lane chamber.'
+                : (isL2Win ? 'Both lanes are sorted in harmonic balance!'
+                    : (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
+                        : 'All five chambers are harmonized in precision balance!')))
             : (d.reason === 'time' ? 'The clock reached zero before the collectors were filled.'
                 : 'Too much ore went into the wrong collectors and the gears seized.');
         const stars = d.win ? '<div class="es-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= d.stars ? 'on' : '') + '">&#9733;</span>').join('') + '</div>' : '';
         const chips = (d.activeOres || ['Cu', 'Fe', 'Au']).map(k =>
             '<div class="es-chip" style="--c:' + COLS[k] + '"><i>' + NAMES[k].toUpperCase() + '</i><b>' + (d.counts[k] || 0) + '</b></div>').join('');
         const rows =
+            (d.carry > 0 ? '<tr><td>Carried score</td><td class="pos">+' + d.carry + '</td></tr>' : '') +
             '<tr><td>Ore points</td><td class="pos">+' + d.orePts + '</td></tr>' +
             '<tr><td>Mistake penalty</td><td class="neg">-' + d.penalty + '</td></tr>' +
             (d.win ? '<tr><td>Time bonus (' + fmt(d.left) + ' left)</td><td class="pos">+' + d.bonus + '</td></tr>' : '') +
@@ -246,9 +261,15 @@
                 '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
             '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'OUT OF TIME' : 'OUT OF MISTAKES'))) + '</td></tr>';
         const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
-        const primary = d.win && d.hasNext ? 'next' : 'restart';
-        const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (d.win ? 'VICTORY' : 'GAME OVER');
-        const titleStyle = isFinalWin ? ' style="font-size:clamp(22px,3.8vw,32px);letter-spacing:.08em"' : '';
+        const primary = isL2Win ? 'playagain' : (d.win && d.hasNext ? 'next' : 'restart');
+        const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (isL1Win ? 'LEVEL COMPLETE' : (isL2Win ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER')));
+        const titleStyle = (isFinalWin || isL1Win) ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '';
+        const btnsHtml = isL2Win
+            ? '<button class="es-btn es-primary" data-a="playagain">Play Again</button>' +
+              '<button class="es-btn" data-a="menu">Main Menu</button>'
+            : ((d.win && d.hasNext ? '<button class="es-btn es-primary" data-a="next">Next Level</button>' : '') +
+               '<button class="es-btn' + (primary === 'restart' ? ' es-primary' : '') + '" data-a="restart">' + (d.win ? 'Replay Level ' + d.level : 'Retry') + '</button>' +
+               '<button class="es-btn" data-a="menu">Main Menu</button>');
         el.innerHTML =
             '<div class="es-card">' +
             '<div class="es-eyebrow">' + eyebrow + '</div>' +
@@ -258,12 +279,8 @@
             (d.newBest ? '<span class="es-best">NEW BEST</span>' : (d.win && d.best ? '<small>BEST ' + d.best + '</small>' : '')) + '</div>' +
             '<div class="es-chips">' + chips + '</div>' +
             '<table class="es-rows">' + rows + '</table>' + tip +
-            '<div class="es-btns">' +
-            (d.win && d.hasNext ? '<button class="es-btn es-primary" data-a="next">Next Level</button>' : '') +
-            '<button class="es-btn' + (primary === 'restart' ? ' es-primary' : '') + '" data-a="restart">' + (d.win ? 'Replay Level ' + d.level : 'Retry') + '</button>' +
-            '<button class="es-btn" data-a="menu">Main Menu</button>' +
-            '</div>' +
-            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : (d.win ? 'REPLAY' : 'RETRY')) + ' &nbsp; R = RESTART' + (d.hasNext ? ' &nbsp; N = NEXT' : '') + '</div>' +
+            '<div class="es-btns">' + btnsHtml + '</div>' +
+            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : (primary === 'playagain' ? 'PLAY AGAIN' : (d.win ? 'REPLAY' : 'RETRY'))) + ' &nbsp; R = RESTART' + (d.hasNext && !isL2Win ? ' &nbsp; N = NEXT' : '') + '</div>' +
             '</div>';
         document.body.appendChild(el);
         S.screen = el;
@@ -313,12 +330,12 @@
         if (!el) return;
         e.stopImmediatePropagation();
         const k = e.key, btns = [...el.querySelectorAll('.es-btn:not([disabled])')];
-        if (k === 'Enter') {
+        if (k === 'Enter' && !e.repeat) {
+            e.preventDefault();
             const a = document.activeElement;
-            if (!(a && a.tagName === 'BUTTON' && el.contains(a))) {
-                e.preventDefault();
-                const p = el.querySelector('.es-primary'); if (p) p.click();
-            }
+            const target = (a && a.tagName === 'BUTTON' && el.contains(a) && !a.disabled)
+                ? a : el.querySelector('.es-primary');
+            if (target) target.click();
         } else if ((k === 'r' || k === 'R') && !e.repeat) {
             const b = el.querySelector('[data-a="restart"]'); if (b) b.click();
         } else if ((k === 'n' || k === 'N') && !e.repeat) {

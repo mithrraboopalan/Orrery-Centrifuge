@@ -71,6 +71,10 @@
     }
     window.addEventListener('orrery:start', e => {
         const n = (e.detail && e.detail.level) || 1;
+        S.active = false;
+        S.over = false;
+        S.failed = false;
+        removeFail();
         closeBriefing();
         setTimeout(() => apply(n), 450);              // after levels.js and level2.js finished their setup
     });

@@ -30,7 +30,7 @@
         targets: { Cu: 3, Fe: 3, Au: 2 },
         sectors: SECTORS_3,
         halfWidth: CFG.halfWidth,
-        time: 0, t0: 0, mistakes: 0,
+        time: 0, t0: 0, mistakes: 0, lastMistakeAt: -1000,
         debug: false,
         gates: {
             A: { state: 'OPEN', accepting: true, cycles: 0 },
@@ -147,7 +147,7 @@
     function resetCounts() {
         ['A', 'B'].forEach(k => ['Cu', 'Fe', 'Au', 'Co'].forEach(o => { S.lane[k][o] = 0; S.flash[k][o] = 0; }));
         shared.counts.Cu = shared.counts.Fe = shared.counts.Au = shared.counts.Co = 0;
-        S.mistakes = 0; S.done = false; S.t0 = performance.now();
+        S.mistakes = 0; S.lastMistakeAt = -1000; S.done = false; S.t0 = performance.now();
         fx.length = 0; removeBox();
         syncGates(true);
     }
@@ -174,6 +174,7 @@
                 p.__k = null;
                 p.__lane = null;
                 p.__m2 = false;
+                p.counted = false;
                 p.__rej2 = 0;
             });
         }
@@ -306,8 +307,14 @@
             if (sec && !open) {
                 fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ffb74d' });
                 puff(hx, hy, '#ffb74d', 'CLOSED');
-            } else if (sec && sec !== kind) {
-                if (!p.__m2) { p.__m2 = true; S.mistakes++; }                 // one mistake per ore
+            } else if (sec && open && sec !== kind) {
+                const cdMs = ((S.cfg && S.cfg.mistakeCooldown != null) ? S.cfg.mistakeCooldown : 0.5) * 1000;
+                if (!p.counted && !p.__m2 && (now - S.lastMistakeAt >= cdMs)) {
+                    p.counted = true;
+                    p.__m2 = true;
+                    S.lastMistakeAt = now;
+                    S.mistakes++;
+                }
                 fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ef5350' });
             }
         }
