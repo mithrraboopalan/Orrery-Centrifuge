@@ -20,10 +20,59 @@
     const counts = { Cu: 0, Fe: 0, Au: 0 };
     const flash = { Cu: 0, Fe: 0, Au: 0 };
     let rejected = 0, ringR = typeof CFG.ringRadius === 'number' ? CFG.ringRadius : null;
-    let elapsed = 0, maxR = 0, debug = false, logged = false;
+    let elapsed = 0, maxR = 0, debug = false, logged = false, lastMistakeTime = -1000;
     const fx = [];
     window.collectorStats = { counts, get rejected() { return rejected; } };                   // visual effects
-    window.resetCollectorStats = () => { counts.Cu = counts.Fe = counts.Au = 0; rejected = 0; fx.length = 0; };
+    window.resetCollectorStats = () => {
+        counts.Cu = counts.Fe = counts.Au = 0; rejected = 0; lastMistakeTime = -1000; fx.length = 0;
+        if (window.oreSys && window.oreSys.particles) {
+            window.oreSys.particles.forEach(p => { p.mistakeCounted = false; p.__counted = false; });
+        }
+    };
+    window.resetMistakeCooldown = () => { lastMistakeTime = -1000; };
+
+    function addMistake(ore, reason) {
+        if (!ore || ore.mistakeCounted || ore.__counted) return false;
+        const lv = window.gameLevel || 1;
+        const cfg = window.LEVELS && window.LEVELS[lv];
+        const laneState = window.laneMode && window.level2Debug && window.level2Debug.state;
+        const ds = window.difficulty && window.difficulty.state;
+        const tNow = laneState ? laneState.time : performance.now() / 1000;
+
+        if (laneState && cfg) {
+            const startGrace = cfg.mistakeStartGrace || 0;
+            const tideGrace = cfg.mistakeTideGrace || 0;
+            const startTime = ds ? ds.time : laneState.time;
+            if (startGrace > 0 && startTime < startGrace) return false;
+            if (tideGrace > 0 && laneState.lastTideFlipTime >= 0 && (laneState.time - laneState.lastTideFlipTime) < tideGrace) return false;
+        }
+
+        const cd = (cfg && cfg.mistakeCooldown != null) ? cfg.mistakeCooldown : 0.8;
+        if (tNow - lastMistakeTime < cd) return false;
+
+        ore.mistakeCounted = true;
+        ore.__counted = true;
+        lastMistakeTime = tNow;
+
+        let total;
+        if (laneState) {
+            laneState.mistakes++;
+            total = laneState.mistakes;
+            const sys = window.oreSys;
+            if (sys && sys.particles) {
+                const idx = sys.particles.indexOf(ore);
+                if (idx !== -1) sys.particles.splice(idx, 1);
+                if (sys.hoveredParticle === ore) sys.hoveredParticle = null;
+            }
+        } else {
+            rejected++;
+            total = rejected;
+        }
+        const kind = ore.kind || ore.__k2 || ore.__k || ore.type;
+        console.log('MISTAKE', ore.id, kind, reason, 'total:', total);
+        return true;
+    }
+    window.addMistake = addMistake;
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
     function toKind(v) {
@@ -57,7 +106,7 @@
 
     // ---------- game logic ----------
     function process(dt) {
-        if (window.laneMode) return;
+        if (window.laneMode || (window.gameLevel && window.gameLevel > 1)) return;
         const sys = window.oreSys;
         if (!sys || !sys.particles) return;
         const list = sys.particles;
@@ -101,7 +150,7 @@
                 P.x = CFG.cx + nx * back; P.y = CFG.cy + ny * back;
                 if (now - (p.__rej || 0) > 400) {
                     p.__rej = now;
-                    if (!p.__counted) { p.__counted = true; rejected++; }
+                    addMistake(p, 'wrong_sector');
                     fx.push({ t: 'rej', x: hx, y: hy, life: 0.35, max: 0.35 });
                 }
             }
