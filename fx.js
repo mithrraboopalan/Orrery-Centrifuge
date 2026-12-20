@@ -175,14 +175,26 @@
     }
 
     function drawArms(dt) {
-        const list = arms(), { cx, cy } = CFG;
+        const centrifuges = arms(), { cx, cy } = CFG;
+        const list = [];
+        for (let ci = 0; ci < centrifuges.length; ci++) {
+            const c = centrifuges[ci];
+            if (c && c.state && Array.isArray(c.state.armAngles)) {
+                const len = (c.config && typeof c.config.primaryLength === 'number' && c.config.primaryLength > 40 && c.config.primaryLength < 260)
+                    ? c.config.primaryLength : CFG.armLength;
+                for (let ai = 0; ai < c.state.armAngles.length; ai++) {
+                    list.push({ ang: c.state.armAngles[ai], len });
+                }
+            } else if (c) {
+                const ak = ANGLE_KEYS.find(k => typeof c[k] === 'number');
+                if (!ak) { if (!warnedArms) { warnedArms = true; console.log('fx: no angle key on arm', Object.keys(c)); } continue; }
+                const lk = LEN_KEYS.find(k => typeof c[k] === 'number' && c[k] > 40 && c[k] < 260);
+                list.push({ ang: c[ak], len: lk ? c[lk] : CFG.armLength });
+            }
+        }
         for (let i = 0; i < list.length; i++) {
-            const c = list[i], ak = ANGLE_KEYS.find(k => typeof c[k] === 'number');
-            if (!ak) { if (!warnedArms) { warnedArms = true; console.log('fx: no angle key on arm', Object.keys(c)); } continue; }
-            const lk = LEN_KEYS.find(k => typeof c[k] === 'number' && c[k] > 40 && c[k] < 260);
-            const len = lk ? c[lk] : CFG.armLength, inner = CFG.innerRadius;
+            const { ang, len } = list[i], inner = CFG.innerRadius;
             const st = AS[i] || (AS[i] = { prev: null, om: 0, sign: 0, glow: 0 });
-            const ang = c[ak];
             if (st.prev !== null) {
                 const raw = wrap(ang - st.prev) / Math.max(dt, 0.001);
                 st.om += (raw - st.om) * Math.min(1, dt * 6);                          // smoothed angular speed

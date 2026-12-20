@@ -18,7 +18,21 @@
     const S = { sel: -1, offsets: [], drag: false, mouse: { x: 0, y: 0 }, keys: {}, atLimit: false, logged: new Set() };
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-    const arms = () => (window.centSys && window.centSys.centrifuges) || [];
+    const arms = () => {
+        const list = (window.centSys && window.centSys.centrifuges) || [];
+        const out = [];
+        for (let ci = 0; ci < list.length; ci++) {
+            const c = list[ci];
+            if (c && c.state && Array.isArray(c.state.armAngles)) {
+                for (let ai = 0; ai < c.state.armAngles.length; ai++) {
+                    out.push({ cent: c, armIndex: ai, state: c.state, config: c.config });
+                }
+            } else if (c) {
+                out.push(c);
+            }
+        }
+        return out;
+    };
 
     const overlay = document.createElement('canvas');
     overlay.width = L.W; overlay.height = L.H;
@@ -34,6 +48,21 @@
     }
 
     function geom(c, i) {
+        if (c && c.state && Array.isArray(c.state.armAngles)) {
+            const idx = c.armIndex || 0;
+            const ak = 'state.armAngles[' + idx + ']';
+            const hasLen = c.config && typeof c.config.primaryLength === 'number' && c.config.primaryLength > 40;
+            const lk = hasLen ? 'config.primaryLength' : undefined;
+            if (!S.logged.has(i)) {
+                S.logged.add(i);
+                console.log('controls: arm', i, 'angle key:', ak, 'length key:', lk, Object.keys(c.cent || c));
+            }
+            return {
+                ak,
+                angle: typeof c.state.armAngles[idx] === 'number' ? c.state.armAngles[idx] : null,
+                len: hasLen ? Math.min(c.config.primaryLength, 260) : CFG.defaultLength
+            };
+        }
         const ak = ANGLE_KEYS.find(k => typeof c[k] === 'number');
         const lk = LEN_KEYS.find(k => typeof c[k] === 'number' && c[k] > 40);
         if (!S.logged.has(i)) {
@@ -116,7 +145,26 @@
         const limited = clamp(next, -CFG.maxOffset, CFG.maxOffset);
         S.atLimit = limited !== next || Math.abs(limited) >= CFG.maxOffset - 1e-6;
         next = limited;
-        if (next !== old) { c[g.ak] += next - old; S.offsets[i] = next; }
+        if (next !== old) {
+            const delta = next - old;
+            if (c.cent) {
+                const cfg = c.config;
+                if (cfg && !Array.isArray(cfg.armPhaseOffsets)) {
+                    const n = cfg.armCount || c.state.armAngles.length;
+                    cfg.armPhaseOffsets = Array.from({ length: n }, (_, k) => (k / n) * Math.PI * 2);
+                }
+                if (cfg && cfg.armPhaseOffsets) {
+                    cfg.armPhaseOffsets[c.armIndex] += delta;
+                }
+                c.state.armAngles[c.armIndex] += delta;
+                if (typeof c.cent._recomputeKinematics === 'function') {
+                    c.cent._recomputeKinematics();
+                }
+            } else {
+                c[g.ak] += delta;
+            }
+            S.offsets[i] = next;
+        }
     }
 
     // ---------- docked controls card ----------
@@ -244,5 +292,18 @@
         frame();
         requestAnimationFrame(loop);
     })(last);
-    window.controlsReset = () => { S.sel = -1; S.drag = false; S.keys = {}; S.offsets = []; S.atLimit = false; };
+    window.controlsReset = () => {
+        const list = arms();
+        for (let i = 0; i < S.offsets.length; i++) {
+            const off = S.offsets[i];
+            const entry = list[i];
+            if (off && entry && entry.cent && entry.config && entry.config.armPhaseOffsets) {
+                entry.config.armPhaseOffsets[entry.armIndex] -= off;
+                if (typeof entry.cent._recomputeKinematics === 'function') {
+                    entry.cent._recomputeKinematics();
+                }
+            }
+        }
+        S.sel = -1; S.drag = false; S.keys = {}; S.offsets = []; S.atLimit = false;
+    };
 })();

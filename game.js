@@ -353,16 +353,6 @@
       if (dist > 1e-5) {
         nx = dx / dist;
         ny = dy / dist;
-      } else if (shape === "star4") {
-        // 4-point cobalt facet star
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
-          const px = Math.cos(a) * rad;
-          const py = Math.sin(a) * rad;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
       } else {
         const segLen = Math.sqrt(seg.lenSq) || 1;
         nx = -seg.aby / segLen;
@@ -557,17 +547,7 @@
 
         if (i === 0) {
           ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-        } else if (shape === "star4") {
-        // 4-point cobalt facet star
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
-          const px = Math.cos(a) * rad;
-          const py = Math.sin(a) * rad;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-      } else {
+        } else {
           ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
         }
         ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
@@ -1195,16 +1175,6 @@
           this.state.epicycleAngles[i] += epiSpeed * dt;
           this.state.rotationSpeeds.arms[i].primarySpeed = hubSpeed;
           this.state.rotationSpeeds.arms[i].epicycleSpeed = epiSpeed;
-        }
-      } else if (shape === "star4") {
-        // 4-point cobalt facet star
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
-          const px = Math.cos(a) * rad;
-          const py = Math.sin(a) * rad;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
         }
       } else {
         for (let i = 0; i < this.config.armCount; i++) {
@@ -3328,17 +3298,7 @@
       if (this.input.wasKeyPressed("KeyR")) {
         if (typeof window.restartCurrentLevel === "function") {
           window.restartCurrentLevel();
-        } else if (shape === "star4") {
-        // 4-point cobalt facet star
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          const rad = i % 2 === 0 ? r * 1.3 : r * 0.48;
-          const px = Math.cos(a) * rad;
-          const py = Math.sin(a) * rad;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-      } else {
+        } else {
           this.restart();
         }
       }
