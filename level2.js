@@ -30,7 +30,7 @@
         targets: { Cu: 3, Fe: 3, Au: 2 },
         sectors: SECTORS_3,
         halfWidth: CFG.halfWidth,
-        time: 0, t0: 0, mistakes: 0, lastMistakeAt: -1000,
+        time: 0, t0: 0, mistakes: 0, correctCount: 0, lastMistakeAt: -1000,
         debug: false,
         gates: {
             A: { state: 'OPEN', accepting: true, cycles: 0 },
@@ -147,7 +147,7 @@
     function resetCounts() {
         ['A', 'B'].forEach(k => ['Cu', 'Fe', 'Au', 'Co'].forEach(o => { S.lane[k][o] = 0; S.flash[k][o] = 0; }));
         shared.counts.Cu = shared.counts.Fe = shared.counts.Au = shared.counts.Co = 0;
-        S.mistakes = 0; S.lastMistakeAt = -1000; S.done = false; S.t0 = performance.now();
+        S.mistakes = 0; S.correctCount = 0; S.lastMistakeAt = -1000; S.done = false; S.t0 = performance.now();
         if (window.oreSys && window.oreSys.particles) {
             window.oreSys.particles.forEach(p => { p.mistakeCounted = false; p.counted = false; p.__m2 = false; });
         }
@@ -196,6 +196,12 @@
             t.reset();
         }
         resetCounts();
+        console.log('[Level ' + level + ' Config]', {
+            targets: S.targets,
+            mistakeLimit: cfg ? cfg.mistakeLimit : 25,
+            timeLimit: cfg ? cfg.timeLimit : 180,
+            spawnRate: cfg ? cfg.oreSpawnRate : 0.65
+        });
     }
     function deactivate() {
         oldOverlay(true);
@@ -302,13 +308,22 @@
                 S.lane[p.__lane][kind]++;
                 shared.counts[kind]++;
                 S.flash[p.__lane][kind] = 1;
+                S.correctCount++;
+                const recEvery = (S.cfg && S.cfg.mistakeRecoveryEvery) || 8;
+                if (S.correctCount % recEvery === 0 && S.mistakes > 0) {
+                    S.mistakes = Math.max(0, S.mistakes - 1);
+                    fx.push({ t: 'ring', x: hx, y: hy, life: 0.55, max: 0.55, color: '#81c784' });
+                    puff(hx, hy - 18, '#81c784', '-1 mistake');
+                }
                 burst(hx, hy, ORE[kind]);
                 puff(hx, hy, ORE[kind], '+1 ' + kind + ' ' + p.__lane);
                 continue;
             }
             if (sec && open && sec !== kind) {
                 const cdMs = ((S.cfg && S.cfg.mistakeCooldown != null) ? S.cfg.mistakeCooldown : 0.6) * 1000;
-                if (!p.mistakeCounted && vr > 0 && (now - S.lastMistakeAt >= cdMs)) {
+                const ds = window.difficulty && window.difficulty.state;
+                const ready = !ds || (ds.active && !ds.over);
+                if (ready && !p.mistakeCounted && vr > 0 && (now - S.lastMistakeAt >= cdMs)) {
                     p.mistakeCounted = true;
                     S.lastMistakeAt = now;
                     S.mistakes++;

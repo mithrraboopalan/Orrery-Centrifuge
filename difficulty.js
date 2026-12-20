@@ -369,7 +369,7 @@
                     forces(dt);
                     S.left -= dt;
                     if (S.left <= 0) { S.left = 0; fail('time'); }
-                    if (S.time < S.cfg.grace) S.base = mistakesNow();
+                    if (S.time < S.cfg.grace || mistakesNow() < S.base) S.base = mistakesNow();
                     else if (usedMistakes() >= allowed()) fail('mistakes');
                 }
             }

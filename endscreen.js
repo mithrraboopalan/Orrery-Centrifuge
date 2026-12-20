@@ -259,7 +259,7 @@
             '<tr><td>Time used</td><td>' + fmt(d.used) + (d.limit ? ' of ' + fmt(d.limit) : '') + '</td></tr>' +
             (isFinalWin ? '<tr><td>Total Orrery Time</td><td>' + fmt(d.campaignTime) + '</td></tr>' +
                 '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
-            '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'OUT OF TIME' : 'OUT OF MISTAKES'))) + '</td></tr>';
+            '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
         const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
         const primary = isL2Win ? 'playagain' : (d.win && d.hasNext ? 'next' : 'restart');
         const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (isL1Win ? 'LEVEL COMPLETE' : (isL2Win ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER')));
