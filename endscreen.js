@@ -26,7 +26,7 @@
         },
         5: {
             time: 'Tip: jittered tides change fast! Watch the countdown bar carefully across all 4 sectors.',
-            mistakes: 'Tip: overflow on filled sectors bounces cleanly, but mismatched ores cost lives fast!'
+            mistakes: 'Tip: 25 mistakes allowed, -1 per 4 sorted. Filled sectors bounce overflow cleanly!'
         }
     };
 
@@ -249,7 +249,7 @@
                     : (isL3Win ? 'Both Tidal Surge lanes mastered across four ores!'
                         : (isL4Win ? 'Retrograde Storm tamed! All four ores sorted across both lanes.'
                             : (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
-                                : 'All five chambers are harmonized in precision balance!')))))
+                                : 'ALL LEVELS COMPLETE! Total Score: ' + d.total.toLocaleString('en-US'))))))
             : (d.reason === 'time' ? 'The clock reached zero before the collectors were filled.'
                 : 'Too much ore went into the wrong collectors and the gears seized.');
         const stars = d.win ? '<div class="es-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= d.stars ? 'on' : '') + '">&#9733;</span>').join('') + '</div>' : '';
@@ -266,10 +266,10 @@
                 '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
             '<tr><td>Result</td><td>' + (isFinalWin ? 'ALL LEVELS COMPLETE' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
         const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
-        const primary = isL2Win ? 'playagain' : ((isL3Win || isL4Win) ? 'restart' : (d.win && d.hasNext ? 'next' : 'restart'));
-        const titleText = isFinalWin ? 'ALL LEVELS COMPLETE' : (isL1Win ? 'LEVEL COMPLETE' : (isStageWin ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER')));
-        const titleStyle = (isFinalWin || isL1Win) ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '';
-        const btnsHtml = isStageWin
+        const primary = (isL2Win || isFinalWin) ? 'playagain' : ((isL3Win || isL4Win) ? 'restart' : (d.win && d.hasNext ? 'next' : 'restart'));
+        const titleText = isL1Win ? 'LEVEL COMPLETE' : ((isStageWin || isFinalWin) ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER'));
+        const titleStyle = isL1Win ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '';
+        const btnsHtml = (isStageWin || isFinalWin)
             ? '<button class="es-btn es-primary" data-a="' + primary + '">Play Again</button>' +
               '<button class="es-btn" data-a="menu">Main Menu</button>'
             : ((d.win && d.hasNext ? '<button class="es-btn es-primary" data-a="next">Next Level</button>' : '') +
@@ -280,12 +280,12 @@
             '<div class="es-eyebrow">' + eyebrow + '</div>' +
             '<h2 class="es-title"' + titleStyle + '>' + titleText + '</h2>' +
             '<p class="es-sub">' + sub + '</p>' + stars +
-            '<div class="es-score"><small>FINAL SCORE</small><b id="es-num">0</b>' +
+            '<div class="es-score"><small>' + (isFinalWin ? 'TOTAL SCORE' : 'FINAL SCORE') + '</small><b id="es-num">0</b>' +
             (d.newBest ? '<span class="es-best">NEW BEST</span>' : (d.win && d.best ? '<small>BEST ' + d.best + '</small>' : '')) + '</div>' +
             '<div class="es-chips">' + chips + '</div>' +
             '<table class="es-rows">' + rows + '</table>' + tip +
             '<div class="es-btns">' + btnsHtml + '</div>' +
-            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : (isStageWin ? 'PLAY AGAIN' : (d.win ? 'REPLAY' : 'RETRY'))) + ' &nbsp; R = RESTART' + (d.hasNext && !isStageWin ? ' &nbsp; N = NEXT' : '') + '</div>' +
+            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : ((isStageWin || isFinalWin) ? 'PLAY AGAIN' : (d.win ? 'REPLAY' : 'RETRY'))) + ' &nbsp; R = RESTART' + (d.hasNext && !isStageWin ? ' &nbsp; N = NEXT' : '') + '</div>' +
             '</div>';
         document.body.appendChild(el);
         S.screen = el;
