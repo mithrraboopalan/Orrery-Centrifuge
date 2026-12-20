@@ -42,9 +42,11 @@
         if (laneState && cfg) {
             const startGrace = cfg.mistakeStartGrace || 0;
             const tideGrace = cfg.mistakeTideGrace || 0;
+            const retroGrace = cfg.mistakeRetroGrace || 0;
             const startTime = ds ? ds.time : laneState.time;
             if (startGrace > 0 && startTime < startGrace) return false;
             if (tideGrace > 0 && laneState.lastTideFlipTime >= 0 && (laneState.time - laneState.lastTideFlipTime) < tideGrace) return false;
+            if (retroGrace > 0 && laneState.lastRetroFlipTime >= 0 && (laneState.time - laneState.lastRetroFlipTime) < retroGrace) return false;
         }
 
         const cd = (cfg && cfg.mistakeCooldown != null) ? cfg.mistakeCooldown : 0.8;

@@ -32,6 +32,7 @@
         halfWidth: CFG.halfWidth,
         time: 0, t0: 0, mistakes: 0, correctCount: 0, lastMistakeAt: -1000,
         lastTideState: null, lastTideFlipTime: -10,
+        lastRetroDirs: [], lastRetroFlipTime: -10,
         debug: false,
         gates: {
             A: { state: 'OPEN', accepting: true, cycles: 0 },
@@ -151,6 +152,8 @@
         S.mistakes = 0; S.correctCount = 0; S.time = 0; S.lastMistakeAt = -1000;
         S.lastTideState = window.tide ? window.tide.state : null;
         S.lastTideFlipTime = -10;
+        S.lastRetroDirs = (window.retro && window.retro.arms) ? window.retro.arms.map(a => a.dir) : [];
+        S.lastRetroFlipTime = -10;
         S.done = false; S.t0 = performance.now();
         if (window.resetMistakeCooldown) window.resetMistakeCooldown();
         if (window.oreSys && window.oreSys.particles) {
@@ -261,6 +264,14 @@
         if (t) {
             if (S.lastTideState && t.state !== S.lastTideState) S.lastTideFlipTime = S.time;
             S.lastTideState = t.state;
+        }
+        if (window.retro && window.retro.arms) {
+            window.retro.arms.forEach((a, idx) => {
+                if (a.retrograde && S.lastRetroDirs[idx] !== undefined && a.dir !== S.lastRetroDirs[idx]) {
+                    S.lastRetroFlipTime = S.time;
+                }
+                S.lastRetroDirs[idx] = a.dir;
+            });
         }
         for (let i = list.length - 1; i >= 0; i--) {
             const p = list[i];
@@ -439,6 +450,28 @@
             c.font = 'bold 12px monospace';
             c.textAlign = 'center';
             c.fillText('TIDE FLIP ' + Math.max(0, t.timer).toFixed(1) + 's', cx, Math.max(36, cy - R - 72));
+            c.restore();
+        }
+        const retroWarnSec = S.cfg && S.cfg.retroWarning;
+        let minRetroTimer = Infinity;
+        if (retroWarnSec && window.retro && window.retro.arms) {
+            window.retro.arms.forEach(a => {
+                if (a.retrograde && a.timer > 0 && a.timer <= retroWarnSec && a.timer < minRetroTimer) {
+                    minRetroTimer = a.timer;
+                }
+            });
+        }
+        if (minRetroTimer < Infinity) {
+            const rp = 0.45 + 0.55 * Math.abs(Math.sin(S.time * 14));
+            c.save();
+            c.globalAlpha = 0.6 * rp;
+            c.strokeStyle = '#ff9800';
+            c.lineWidth = 3.5;
+            c.beginPath(); c.arc(cx, cy, R + 29, 0, Math.PI * 2); c.stroke();
+            c.fillStyle = '#ffb74d';
+            c.font = 'bold 12px monospace';
+            c.textAlign = 'center';
+            c.fillText('REVERSAL ' + Math.max(0, minRetroTimer).toFixed(1) + 's', cx, cy + R + 58);
             c.restore();
         }
         Object.keys(CFG.lanes).forEach(k => {

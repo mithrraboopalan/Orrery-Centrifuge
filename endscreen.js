@@ -21,8 +21,8 @@
             mistakes: 'Tip: keep wrong ores away from open sectors during Tidal Surge.'
         },
         4: {
-            time: 'Tip: arms reverse more frequently and chamber cap is lower—use quick micro-adjustments.',
-            mistakes: 'Tip: only 6 mistakes are allowed in Retrograde Storm; time releases for open windows.'
+            time: 'Tip: arms reverse frequently and chamber cap is lower—use quick micro-adjustments.',
+            mistakes: 'Tip: 15 mistakes allowed in Retrograde Storm, and every 6 sorted recovers 1.'
         },
         5: {
             time: 'Tip: jittered tides change fast! Watch the countdown bar carefully across all 4 sectors.',
@@ -225,7 +225,7 @@
         } else if (a === 'playagain') {
             window.orreryCarryScore = 0;
         } else if (a === 'restart') {
-            if (level === 1 || level === 3) window.orreryCarryScore = 0;
+            if (level === 1 || level === 3 || level === 4) window.orreryCarryScore = 0;
         }
         unfreeze();                                      // unfreeze first, then reset
         go(a === 'next' ? level + 1 : (a === 'playagain' ? 1 : level));
@@ -239,15 +239,17 @@
         const isL1Win = d.win && d.level === 1;
         const isL2Win = d.win && d.level === 2;
         const isL3Win = d.win && d.level === 3;
-        const isStageWin = isL2Win || isL3Win;
+        const isL4Win = d.win && d.level === 4;
+        const isStageWin = isL2Win || isL3Win || isL4Win;
         const isFinalWin = d.win && !d.hasNext;
         const eyebrow = 'LEVEL ' + d.level + (d.name ? '  -  ' + d.name : '');
         const sub = d.win
             ? (isL1Win ? 'Copper, Iron, and Gold sorted! Ready for the Dual-Lane chamber.'
                 : (isL2Win ? 'Both lanes are sorted in harmonic balance!'
                     : (isL3Win ? 'Both Tidal Surge lanes mastered across four ores!'
-                        : (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
-                            : 'All five chambers are harmonized in precision balance!'))))
+                        : (isL4Win ? 'Retrograde Storm tamed! All four ores sorted across both lanes.'
+                            : (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
+                                : 'All five chambers are harmonized in precision balance!')))))
             : (d.reason === 'time' ? 'The clock reached zero before the collectors were filled.'
                 : 'Too much ore went into the wrong collectors and the gears seized.');
         const stars = d.win ? '<div class="es-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= d.stars ? 'on' : '') + '">&#9733;</span>').join('') + '</div>' : '';
@@ -262,10 +264,10 @@
             '<tr><td>Time used</td><td>' + fmt(d.used) + (d.limit ? ' of ' + fmt(d.limit) : '') + '</td></tr>' +
             (isFinalWin ? '<tr><td>Total Orrery Time</td><td>' + fmt(d.campaignTime) + '</td></tr>' +
                 '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
-            '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
+            '<tr><td>Result</td><td>' + (isFinalWin ? 'ALL LEVELS COMPLETE' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
         const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
-        const primary = isL2Win ? 'playagain' : (isL3Win ? 'restart' : (d.win && d.hasNext ? 'next' : 'restart'));
-        const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (isL1Win ? 'LEVEL COMPLETE' : (isStageWin ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER')));
+        const primary = isL2Win ? 'playagain' : ((isL3Win || isL4Win) ? 'restart' : (d.win && d.hasNext ? 'next' : 'restart'));
+        const titleText = isFinalWin ? 'ALL LEVELS COMPLETE' : (isL1Win ? 'LEVEL COMPLETE' : (isStageWin ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER')));
         const titleStyle = (isFinalWin || isL1Win) ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '';
         const btnsHtml = isStageWin
             ? '<button class="es-btn es-primary" data-a="' + primary + '">Play Again</button>' +
