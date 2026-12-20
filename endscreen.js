@@ -224,8 +224,8 @@
             window.orreryCarryScore = prevTotal;
         } else if (a === 'playagain') {
             window.orreryCarryScore = 0;
-        } else if (a === 'restart' && level === 1) {
-            window.orreryCarryScore = 0;
+        } else if (a === 'restart') {
+            if (level === 1 || level === 3) window.orreryCarryScore = 0;
         }
         unfreeze();                                      // unfreeze first, then reset
         go(a === 'next' ? level + 1 : (a === 'playagain' ? 1 : level));
@@ -238,13 +238,16 @@
         el.className = d.win ? 'es-win' : 'es-lose';
         const isL1Win = d.win && d.level === 1;
         const isL2Win = d.win && d.level === 2;
+        const isL3Win = d.win && d.level === 3;
+        const isStageWin = isL2Win || isL3Win;
         const isFinalWin = d.win && !d.hasNext;
         const eyebrow = 'LEVEL ' + d.level + (d.name ? '  -  ' + d.name : '');
         const sub = d.win
             ? (isL1Win ? 'Copper, Iron, and Gold sorted! Ready for the Dual-Lane chamber.'
                 : (isL2Win ? 'Both lanes are sorted in harmonic balance!'
-                    : (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
-                        : 'All five chambers are harmonized in precision balance!')))
+                    : (isL3Win ? 'Both Tidal Surge lanes mastered across four ores!'
+                        : (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
+                            : 'All five chambers are harmonized in precision balance!'))))
             : (d.reason === 'time' ? 'The clock reached zero before the collectors were filled.'
                 : 'Too much ore went into the wrong collectors and the gears seized.');
         const stars = d.win ? '<div class="es-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= d.stars ? 'on' : '') + '">&#9733;</span>').join('') + '</div>' : '';
@@ -261,11 +264,11 @@
                 '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
             '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
         const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
-        const primary = isL2Win ? 'playagain' : (d.win && d.hasNext ? 'next' : 'restart');
-        const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (isL1Win ? 'LEVEL COMPLETE' : (isL2Win ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER')));
+        const primary = isL2Win ? 'playagain' : (isL3Win ? 'restart' : (d.win && d.hasNext ? 'next' : 'restart'));
+        const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (isL1Win ? 'LEVEL COMPLETE' : (isStageWin ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER')));
         const titleStyle = (isFinalWin || isL1Win) ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '';
-        const btnsHtml = isL2Win
-            ? '<button class="es-btn es-primary" data-a="playagain">Play Again</button>' +
+        const btnsHtml = isStageWin
+            ? '<button class="es-btn es-primary" data-a="' + primary + '">Play Again</button>' +
               '<button class="es-btn" data-a="menu">Main Menu</button>'
             : ((d.win && d.hasNext ? '<button class="es-btn es-primary" data-a="next">Next Level</button>' : '') +
                '<button class="es-btn' + (primary === 'restart' ? ' es-primary' : '') + '" data-a="restart">' + (d.win ? 'Replay Level ' + d.level : 'Retry') + '</button>' +
@@ -280,7 +283,7 @@
             '<div class="es-chips">' + chips + '</div>' +
             '<table class="es-rows">' + rows + '</table>' + tip +
             '<div class="es-btns">' + btnsHtml + '</div>' +
-            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : (primary === 'playagain' ? 'PLAY AGAIN' : (d.win ? 'REPLAY' : 'RETRY'))) + ' &nbsp; R = RESTART' + (d.hasNext && !isL2Win ? ' &nbsp; N = NEXT' : '') + '</div>' +
+            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : (isStageWin ? 'PLAY AGAIN' : (d.win ? 'REPLAY' : 'RETRY'))) + ' &nbsp; R = RESTART' + (d.hasNext && !isStageWin ? ' &nbsp; N = NEXT' : '') + '</div>' +
             '</div>';
         document.body.appendChild(el);
         S.screen = el;

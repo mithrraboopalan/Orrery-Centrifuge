@@ -327,12 +327,13 @@
                     p.mistakeCounted = true;
                     S.lastMistakeAt = now;
                     S.mistakes++;
-                    console.log('[Level2 Mistake]', {
+                    console.log('[Level' + S.level + ' Mistake]', {
                         id: p.id,
                         kind,
-                        collector: sec,
+                        sector: sec,
                         gate: p.__lane + ' (' + lane.gate + ')',
                         open,
+                        gateState: open ? 'open' : 'closed',
                         time: +(now / 1000).toFixed(2)
                     });
                     fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ef5350' });
@@ -429,10 +430,25 @@
 
     function drawLanes(dt) {
         const R = ringR(), t = window.tide, cx = CFG.cx, cy = CFG.cy;
+        const warnSec = (S.cfg && S.cfg.tideWarning != null) ? S.cfg.tideWarning : 1.5;
+        const tideWarn = !!(t && S.cfg && S.cfg.tideWarning && t.timer <= warnSec);
+        if (tideWarn) {
+            const wp = 0.45 + 0.55 * Math.abs(Math.sin(S.time * 12));
+            c.save();
+            c.globalAlpha = 0.55 * wp;
+            c.strokeStyle = '#ffeb3b';
+            c.lineWidth = 4;
+            c.beginPath(); c.arc(cx, cy, R + 25, 0, Math.PI * 2); c.stroke();
+            c.fillStyle = '#ffeb3b';
+            c.font = 'bold 12px monospace';
+            c.textAlign = 'center';
+            c.fillText('TIDE FLIP ' + Math.max(0, t.timer).toFixed(1) + 's', cx, Math.max(36, cy - R - 72));
+            c.restore();
+        }
         Object.keys(CFG.lanes).forEach(k => {
             const ln = CFG.lanes[k], open = gateOpen(k);
             const a0 = ln.side < 0 ? Math.PI / 2 : -Math.PI / 2;
-            const warn = open && t && t.timer < 1.5 ? 0.55 + 0.45 * Math.sin(S.time * 16) : 1;
+            const warn = open && t && t.timer < warnSec ? 0.55 + 0.45 * Math.sin(S.time * 16) : 1;
 
             c.save();                                           // lane tint
             c.globalAlpha = open ? 0.11 : 0.04; c.fillStyle = ln.color;

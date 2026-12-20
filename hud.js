@@ -475,7 +475,9 @@
         }
         c.stroke();
 
-        c.globalAlpha = t.timer < 3 ? 0.55 + 0.45 * Math.sin(tAcc * 12) : 1;
+        const lvCfg = window.LEVELS && window.LEVELS[window.gameLevel];
+        const warnT = (lvCfg && lvCfg.tideWarning) ? lvCfg.tideWarning : 3;
+        c.globalAlpha = t.timer < warnT ? 0.55 + 0.45 * Math.sin(tAcc * 12) : 1;
         const frac = clamp(t.timer / (t.currentInterval || t.interval || 1), 0, 1);
         c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(10, 69, CFG.w - 20, 4.5);
         c.fillStyle = col; c.fillRect(10, 69, (CFG.w - 20) * frac, 4.5);
