@@ -148,6 +148,9 @@
         ['A', 'B'].forEach(k => ['Cu', 'Fe', 'Au', 'Co'].forEach(o => { S.lane[k][o] = 0; S.flash[k][o] = 0; }));
         shared.counts.Cu = shared.counts.Fe = shared.counts.Au = shared.counts.Co = 0;
         S.mistakes = 0; S.lastMistakeAt = -1000; S.done = false; S.t0 = performance.now();
+        if (window.oreSys && window.oreSys.particles) {
+            window.oreSys.particles.forEach(p => { p.mistakeCounted = false; p.counted = false; p.__m2 = false; });
+        }
         fx.length = 0; removeBox();
         syncGates(true);
     }
@@ -175,6 +178,7 @@
                 p.__lane = null;
                 p.__m2 = false;
                 p.counted = false;
+                p.mistakeCounted = false;
                 p.__rej2 = 0;
             });
         }
@@ -277,6 +281,7 @@
             if (!kind) continue;
             const ang = Math.atan2(dy, dx);
             const hx = CFG.cx + Math.cos(ang) * R, hy = CFG.cy + Math.sin(ang) * R;
+            const vr = (typeof V.vx === 'number' && typeof V.vy === 'number') ? (V.vx * dx + V.vy * dy) / r : 1;
             let sec = null;
             const sectors = S.sectors[p.__lane];
             for (const k of Object.keys(sectors)) if (inSector(sectors[k], ang)) { sec = k; break; }
@@ -301,20 +306,33 @@
                 puff(hx, hy, ORE[kind], '+1 ' + kind + ' ' + p.__lane);
                 continue;
             }
-            bounceBack(P, V, dx, dy, r, R, rad);                            // everything else bounces back
+            if (sec && open && sec !== kind) {
+                const cdMs = ((S.cfg && S.cfg.mistakeCooldown != null) ? S.cfg.mistakeCooldown : 0.6) * 1000;
+                if (!p.mistakeCounted && vr > 0 && (now - S.lastMistakeAt >= cdMs)) {
+                    p.mistakeCounted = true;
+                    S.lastMistakeAt = now;
+                    S.mistakes++;
+                    console.log('[Level2 Mistake]', {
+                        id: p.id,
+                        kind,
+                        collector: sec,
+                        gate: p.__lane + ' (' + lane.gate + ')',
+                        open,
+                        time: +(now / 1000).toFixed(2)
+                    });
+                    fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ef5350' });
+                    list.splice(i, 1);
+                    if (sys.hoveredParticle === p) sys.hoveredParticle = null;
+                    continue;
+                }
+            }
+            bounceBack(P, V, dx, dy, r, R, rad);                            // closed gate / outside sector / cooldown bounces back
             if (now - (p.__rej2 || 0) < 400) continue;
             p.__rej2 = now;
             if (sec && !open) {
                 fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ffb74d' });
                 puff(hx, hy, '#ffb74d', 'CLOSED');
             } else if (sec && open && sec !== kind) {
-                const cdMs = ((S.cfg && S.cfg.mistakeCooldown != null) ? S.cfg.mistakeCooldown : 0.5) * 1000;
-                if (!p.counted && !p.__m2 && (now - S.lastMistakeAt >= cdMs)) {
-                    p.counted = true;
-                    p.__m2 = true;
-                    S.lastMistakeAt = now;
-                    S.mistakes++;
-                }
                 fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ef5350' });
             }
         }

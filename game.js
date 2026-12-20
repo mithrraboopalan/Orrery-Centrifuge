@@ -1779,6 +1779,7 @@
       delete particle.__lane;
       delete particle.__m2;
       delete particle.counted;
+      delete particle.mistakeCounted;
       delete particle.__rej2;
       delete particle.__wall;
     }
