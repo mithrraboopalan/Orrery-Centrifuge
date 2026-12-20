@@ -343,7 +343,11 @@
             if (sec && open && sec !== kind) {
                 const ds = window.difficulty && window.difficulty.state;
                 const ready = !ds || (ds.active && !ds.over);
-                const enteringCollector = vr > 20 && vr >= vt * 0.2;
+                const absorbOnly = !!(S.cfg && S.cfg.absorbWrongOnly);
+                const angDiff = Math.abs(wrap(ang - sectors[sec] * Math.PI / 180));
+                const enteringCollector = absorbOnly
+                    ? (r + rad >= R + 1 && vr > 70 && vr >= vt * 0.35 && angDiff <= S.halfWidth * 0.65)
+                    : (vr > 20 && vr >= vt * 0.2);
                 if (ready && enteringCollector && window.addMistake && window.addMistake(p, sec + ' in Lane ' + p.__lane)) {
                     fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ef5350' });
                     continue;

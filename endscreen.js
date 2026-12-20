@@ -22,7 +22,7 @@
         },
         4: {
             time: 'Tip: arms reverse frequently and chamber cap is lower—use quick micro-adjustments.',
-            mistakes: 'Tip: 15 mistakes allowed in Retrograde Storm, and every 6 sorted recovers 1.'
+            mistakes: 'Tip: 30 mistakes allowed in Retrograde Storm, and every 4 sorted recovers 1.'
         },
         5: {
             time: 'Tip: jittered tides change fast! Watch the countdown bar carefully across all 4 sectors.',
