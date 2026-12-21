@@ -7,28 +7,28 @@
     };
     const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold', Co: 'Cobalt' };
     const COLS = { Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f', Co: '#6c8cff' };
-    const TIPS = {
-        1: {
-            time: 'Tip: press F early to feed ore, and let the tide flip carry ore round to the right collector.',
-            mistakes: 'Tip: ore only counts at its matching collector. Check each sector colour before releasing ore.'
-        },
-        2: {
-            time: 'Tip: the gates alternate. Work Lane A while EBB is open and Lane B during FLOOD.',
-            mistakes: 'Tip: a CLOSED flash costs nothing. Only the wrong ore at an open gate counts as a mistake.'
-        },
-        3: {
-            time: 'Tip: Cobalt (Co) is nimble and HIGH tides flip faster. Feed early and watch both lanes.',
-            mistakes: 'Tip: keep wrong ores away from open sectors during Tidal Surge.'
-        },
-        4: {
-            time: 'Tip: arms reverse frequently and chamber cap is lower—use quick micro-adjustments.',
-            mistakes: 'Tip: 30 mistakes allowed in Retrograde Storm, and every 4 sorted recovers 1.'
-        },
-        5: {
-            time: 'Tip: jittered tides change fast! Watch the countdown bar carefully across all 4 sectors.',
-            mistakes: 'Tip: 25 mistakes allowed, -1 per 4 sorted. Filled sectors bounce overflow cleanly!'
-        }
+    const TIME_TIPS = {
+        1: 'Tip: press F early to feed ore and use the tide flip to reach matching rings.',
+        2: 'Tip: gates alternate—work Lane A during EBB and Lane B during FLOOD.',
+        3: 'Tip: Cobalt is nimble and tides flip fast—feed early across both lanes.',
+        4: 'Tip: arms reverse often and ore cap is tight—make quick adjustments.',
+        5: 'Tip: jittered tides flip fast—watch the countdown across all three lanes.'
     };
+    const MISTAKE_TIPS = {
+        1: 'check each collector colour before releasing ore',
+        2: 'CLOSED flashes are free; only wrong ore at an open gate counts',
+        3: 'steer wrong ores away from open sectors during Tidal Surge',
+        4: 'avoid dark clumps and watch wrong collectors after reversals',
+        5: 'filled sectors bounce overflow cleanly; watch comets & dark clumps'
+    };
+    function buildTip(level, reason, cfgL) {
+        if (reason === 'time') return TIME_TIPS[level] || '';
+        const maxM = cfgL && cfgL.mistakeLimit != null ? cfgL.mistakeLimit : (cfgL && cfgL.lives && cfgL.mistakesPerLife ? cfgL.lives * cfgL.mistakesPerLife : 0);
+        const rec = cfgL ? (cfgL.recoverEvery || cfgL.mistakeRecoveryEvery || 0) : 0;
+        const base = MISTAKE_TIPS[level] || '';
+        if (!maxM) return base ? 'Tip: ' + base + '.' : '';
+        return 'Tip: ' + maxM + ' max' + (rec ? ', -1 per ' + rec + ' sorted' : '') + (base ? ' — ' + base : '.');
+    }
 
     const S = { screen: null, frozen: false, startT: performance.now(), anim: 0, ctx: null, campaign: {} };
     const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -141,61 +141,70 @@
             } catch (e) { }
         }
         const activeOres = cfgL && cfgL.targets ? Object.keys(cfgL.targets) : ['Cu', 'Fe', 'Au'];
+        const topMistake = (!win && window.getTopMistakeSource) ? window.getTopMistakeSource() : null;
         return {
             win, reason, level, name: cfgL ? (cfgL.title || cfgL.name) : '', counts, activeOres, mistakes, allowed, limit, used, left,
-            carry, orePts, penalty, bonus, total, stars, hasNext, best, newBest, campaignTime, campaignMistakes
+            carry, orePts, penalty, bonus, total, stars, hasNext, best, newBest, campaignTime, campaignMistakes, topMistake, cfgL
         };
     }
 
     // ---------------------------------------------------------------- screen
     const style = document.createElement('style');
     style.textContent = `
-  #es-screen{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;
-    font-family:Georgia,'Times New Roman',serif;color:#e8dcb5;overflow:auto;animation:esFade .45s ease;
+  #es-screen{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:clamp(6px,1.2vh,14px);
+    font-family:Georgia,'Times New Roman',serif;color:#e8dcb5;overflow-y:auto;animation:esFade .35s ease;
     background:rgba(3,4,14,.78);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
   #es-screen.es-lose{background:rgba(22,3,6,.8)}
   @keyframes esFade{from{opacity:0}to{opacity:1}}
-  @keyframes esRise{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
-  @keyframes esPop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.25)}100%{transform:scale(1);opacity:1}}
-  @keyframes esGlow{0%,100%{text-shadow:0 0 14px var(--es)}50%{text-shadow:0 0 30px var(--es)}}
-  #es-screen .es-card{--es:#f5d76e;width:min(470px,94vw);margin:auto;text-align:center;padding:26px 24px 20px;border:2px solid #d4af37;
-    border-radius:16px;background:linear-gradient(180deg,rgba(26,21,40,.97),rgba(10,9,20,.97));
-    box-shadow:0 0 60px rgba(212,175,55,.3);animation:esRise .5s ease}
-  #es-screen.es-lose .es-card{--es:#ff8a80;border-color:#ef5350;background:linear-gradient(180deg,rgba(34,14,20,.97),rgba(12,8,14,.97));
-    box-shadow:0 0 60px rgba(239,83,80,.3)}
-  .es-eyebrow{letter-spacing:.35em;font-size:11px;color:#9c8a4e;text-transform:uppercase}
+  @keyframes esRise{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes esPop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.2)}100%{transform:scale(1);opacity:1}}
+  @keyframes esGlow{0%,100%{text-shadow:0 0 12px var(--es)}50%{text-shadow:0 0 24px var(--es)}}
+  #es-screen .es-card{--es:#f5d76e;width:min(490px,94vw);max-height:92vh;overflow-y:auto;margin:auto;text-align:center;
+    padding:clamp(8px,1.5vh,16px) clamp(12px,2.2vw,20px) 0;border:2px solid #d4af37;border-radius:14px;
+    background:linear-gradient(180deg,rgba(26,21,40,.98),rgba(10,9,20,.98));
+    box-shadow:0 0 48px rgba(212,175,55,.3);animation:esRise .4s ease}
+  #es-screen.es-lose .es-card{--es:#ff8a80;border-color:#ef5350;background:linear-gradient(180deg,rgba(34,14,20,.98),rgba(12,8,14,.98));
+    box-shadow:0 0 48px rgba(239,83,80,.3)}
+  .es-eyebrow{letter-spacing:.3em;font-size:clamp(9px,1.3vh,11px);color:#9c8a4e;text-transform:uppercase}
   .es-lose .es-eyebrow{color:#c98a8a}
-  .es-title{margin:8px 0 4px;font-size:clamp(34px,6vw,52px);letter-spacing:.12em;color:var(--es);animation:esGlow 2.4s ease-in-out infinite}
-  .es-sub{margin:0 auto 12px;max-width:380px;font-size:14px;line-height:1.5;color:#cbbf94;font-style:italic}
+  .es-title{margin:clamp(2px,0.5vh,6px) 0 2px;font-size:clamp(20px,3.6vh,34px);letter-spacing:.1em;color:var(--es);animation:esGlow 2.4s ease-in-out infinite}
+  .es-sub{margin:0 auto clamp(4px,0.8vh,8px);max-width:420px;font-size:clamp(11px,1.55vh,13px);line-height:1.3;color:#cbbf94;font-style:italic}
   .es-lose .es-sub{color:#d9b9b9}
-  .es-stars{font-size:34px;letter-spacing:.15em;margin:2px 0 6px}
+  .es-stars{font-size:clamp(20px,3.2vh,28px);letter-spacing:.15em;margin:0 0 2px}
   .es-stars span{color:#3a3320;display:inline-block}
-  .es-stars span.on{color:#f5d76e;text-shadow:0 0 14px #f5d76e;animation:esPop .5s ease both}
-  .es-stars span.on:nth-child(2){animation-delay:.25s}.es-stars span.on:nth-child(3){animation-delay:.5s}
-  .es-score{margin:6px 0 12px}
-  .es-score small{display:block;letter-spacing:.3em;font-size:10px;color:#9c8a4e}
-  .es-score b{display:block;font:700 40px/1.1 monospace;color:#f5d76e;text-shadow:0 0 16px rgba(245,215,110,.5)}
+  .es-stars span.on{color:#f5d76e;text-shadow:0 0 12px #f5d76e;animation:esPop .45s ease both}
+  .es-stars span.on:nth-child(2){animation-delay:.2s}.es-stars span.on:nth-child(3){animation-delay:.4s}
+  .es-score{margin:clamp(2px,0.6vh,6px) 0}
+  .es-score small{display:block;letter-spacing:.28em;font-size:clamp(8.5px,1.2vh,10px);color:#9c8a4e}
+  .es-score b{display:block;font:700 clamp(22px,4.2vh,34px)/1.05 monospace;color:#f5d76e;text-shadow:0 0 14px rgba(245,215,110,.45)}
   .es-lose .es-score b{color:#e8dcb5;text-shadow:none}
-  .es-best{display:inline-block;margin-top:4px;padding:2px 10px;font:700 11px monospace;letter-spacing:.2em;color:#2a1d04;
-    background:linear-gradient(#f7e08a,#d4af37);border-radius:10px;animation:esPop .5s ease .8s both}
-  .es-chips{display:flex;gap:8px;justify-content:center;margin:8px 0 12px}
-  .es-chip{flex:1;max-width:120px;padding:8px 4px;border:1.5px solid var(--c);border-radius:8px;background:rgba(255,255,255,.04)}
-  .es-chip i{display:block;font:700 11px monospace;color:var(--c);font-style:normal;letter-spacing:.15em}
-  .es-chip b{display:block;font:700 22px monospace;color:#e8dcb5}
-  .es-rows{width:100%;margin:0 0 10px;border-collapse:collapse;font:12px monospace;text-align:left}
-  .es-rows td{padding:4px 6px;border-bottom:1px solid rgba(212,175,55,.18)}
+  .es-best{display:inline-block;margin-top:2px;padding:1px 8px;font:700 10px monospace;letter-spacing:.18em;color:#2a1d04;
+    background:linear-gradient(#f7e08a,#d4af37);border-radius:10px;animation:esPop .45s ease .7s both}
+  .es-chips{display:flex;gap:6px;justify-content:center;flex-wrap:nowrap;margin:clamp(4px,0.7vh,8px) 0}
+  .es-chip{flex:1;min-width:0;max-width:112px;padding:clamp(3px,0.6vh,6px) 3px;border:1.5px solid var(--c);border-radius:7px;background:rgba(255,255,255,.04)}
+  .es-chip i{display:block;font:700 clamp(8.5px,1.2vh,10px) monospace;color:var(--c);font-style:normal;letter-spacing:.12em;white-space:nowrap}
+  .es-chip b{display:block;font:700 clamp(14px,2.4vh,19px) monospace;color:#e8dcb5;line-height:1.15}
+  .es-rows{width:100%;margin:0 0 clamp(4px,0.7vh,8px);border-collapse:collapse;font:clamp(10.5px,1.5vh,12px) monospace;text-align:left}
+  .es-rows td{padding:clamp(2px,0.35vh,3.5px) 5px;border-bottom:1px solid rgba(212,175,55,.18)}
   .es-rows td:last-child{text-align:right;color:#f5d76e}
   .es-rows .neg{color:#ef9a9a}.es-rows .pos{color:#a5d6a7}
-  .es-tip{margin:0 0 10px;font-size:12px;line-height:1.5;color:#b9a98a}
-  .es-btns{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:6px}
-  .es-btn{width:100%;padding:12px;font:700 14px Georgia,serif;letter-spacing:.2em;text-transform:uppercase;border-radius:9px;cursor:pointer;
-    color:#f5d76e;background:rgba(18,16,30,.9);border:2px solid #8a6d1f;transition:filter .12s,transform .12s,box-shadow .12s}
-  .es-btn.es-primary{color:#2a1d04;border-color:#f5d76e;background:linear-gradient(180deg,#f7e08a,#d4af37 45%,#a67c12)}
-  .es-btn.es-next-big{padding:15px 18px;font-size:16px;letter-spacing:.22em;box-shadow:0 0 22px rgba(245,215,110,.35)}
+  .es-reason{margin:0 0 clamp(3px,0.5vh,6px);font:700 clamp(10.5px,1.5vh,12px) monospace;color:#ffab91;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .es-tip{margin:0 0 clamp(4px,0.7vh,8px);font-size:clamp(10.5px,1.45vh,12px);line-height:1.3;color:#b9a98a;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .es-footer{position:sticky;bottom:0;z-index:2;padding:clamp(6px,1vh,9px) 0 clamp(8px,1.3vh,12px);
+    background:rgba(12,10,22,.97);border-top:1px solid rgba(212,175,55,.22)}
+  #es-screen.es-lose .es-footer{background:rgba(16,9,15,.97);border-top-color:rgba(239,83,80,.25)}
+  .es-btns{display:flex;flex-direction:row;align-items:stretch;justify-content:center;gap:8px;flex-wrap:nowrap}
+  .es-btn{flex:1;min-width:0;padding:clamp(7px,1.2vh,11px) 8px;font:700 clamp(11px,1.6vh,13px) Georgia,serif;letter-spacing:.12em;
+    text-transform:uppercase;border-radius:8px;cursor:pointer;white-space:nowrap;color:#f5d76e;background:rgba(18,16,30,.92);
+    border:2px solid #8a6d1f;transition:filter .12s,transform .12s,box-shadow .12s}
+  .es-btn.es-primary{flex:1.25;color:#2a1d04;border-color:#f5d76e;background:linear-gradient(180deg,#f7e08a,#d4af37 45%,#a67c12);
+    box-shadow:0 0 18px rgba(245,215,110,.3)}
   .es-btn:hover:not(:disabled),.es-btn:focus-visible{filter:brightness(1.15);outline:none;transform:translateY(-1px);
-    box-shadow:0 0 22px rgba(245,215,110,.5)}
+    box-shadow:0 0 18px rgba(245,215,110,.45)}
   .es-btn:disabled{opacity:.35;cursor:not-allowed}
-  .es-hint{margin-top:10px;font:10px monospace;letter-spacing:.15em;color:#7c6f45}
+  .es-hint{margin-top:clamp(4px,0.7vh,7px);font:clamp(9px,1.2vh,10px) monospace;letter-spacing:.1em;color:#7c6f45}
   `;
     document.head.appendChild(style);
 
@@ -263,20 +272,23 @@
             (isFinalWin ? '<tr><td>Total Orrery Time</td><td>' + fmt(d.campaignTime) + '</td></tr>' +
                 '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
             '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
-        const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
+        const tipTxt = !d.win ? buildTip(d.level, d.reason, d.cfgL) : '';
+        const reasonLabel = d.topMistake ? (typeof d.topMistake === 'string' ? d.topMistake : d.topMistake.label) : '';
+        const reasonLine = (!d.win && reasonLabel) ? '<p class="es-reason">Most mistakes from: ' + reasonLabel + '</p>' : '';
+        const tip = tipTxt ? '<p class="es-tip" title="' + tipTxt.replace(/"/g, '&quot;') + '">' + tipTxt + '</p>' : '';
 
         // Win (L1..L4): [NEXT LEVEL] (primary gold), [RETRY], [MENU]
         // Win (L5): "YOU COMPLETED THE ORRERY!" + [PLAY AGAIN], [MENU]
         // Lose: [RETRY], [MENU] only
         const primary = d.win ? (d.hasNext ? 'next' : 'playagain') : 'restart';
         const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (d.win ? 'LEVEL ' + d.level + ' COMPLETE' : 'GAME OVER');
-        const titleStyle = isFinalWin ? ' style="font-size:clamp(22px,3.6vw,30px);letter-spacing:.08em"' : (d.win ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '');
+        const titleStyle = isFinalWin ? ' style="font-size:clamp(18px,3.1vh,26px);letter-spacing:.06em"' : (d.win ? ' style="font-size:clamp(20px,3.4vh,30px);letter-spacing:.08em"' : '');
         const btnsHtml = d.win
             ? (d.hasNext
-                ? '<button class="es-btn es-primary es-next-big" data-a="next">Next Level</button>' +
+                ? '<button class="es-btn es-primary" data-a="next">Next Level</button>' +
                   '<button class="es-btn" data-a="restart">Retry</button>' +
                   '<button class="es-btn" data-a="menu">Menu</button>'
-                : '<button class="es-btn es-primary es-next-big" data-a="playagain">Play Again</button>' +
+                : '<button class="es-btn es-primary" data-a="playagain">Play Again</button>' +
                   '<button class="es-btn" data-a="menu">Menu</button>')
             : '<button class="es-btn es-primary" data-a="restart">Retry</button>' +
               '<button class="es-btn" data-a="menu">Menu</button>';
@@ -289,9 +301,11 @@
             '<div class="es-score"><small>' + (isFinalWin ? 'TOTAL SCORE' : 'FINAL SCORE') + '</small><b id="es-num">0</b>' +
             (d.newBest ? '<span class="es-best">NEW BEST</span>' : (d.win && d.best ? '<small>BEST ' + d.best + '</small>' : '')) + '</div>' +
             '<div class="es-chips">' + chips + '</div>' +
-            '<table class="es-rows">' + rows + '</table>' + tip +
+            '<table class="es-rows">' + rows + '</table>' + reasonLine + tip +
+            '<div class="es-footer">' +
             '<div class="es-btns">' + btnsHtml + '</div>' +
             '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT LEVEL' : (primary === 'playagain' ? 'PLAY AGAIN' : 'RETRY')) + ' &nbsp; R = RETRY &nbsp; ESC = MENU</div>' +
+            '</div>' +
             '</div>';
         document.body.appendChild(el);
         S.screen = el;

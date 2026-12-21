@@ -529,26 +529,30 @@
     }
 
     function drawLives(c, y, s) {
-        const h = 58, danger = s.lives <= 1;
+        const lvCfg = window.LEVELS && window.LEVELS[window.gameLevel];
+        const limit = (lvCfg && lvCfg.mistakeLimit != null) ? lvCfg.mistakeLimit : CFG.maxLives * CFG.mistakesPerLife;
+        const mTotal = Math.min(limit, s.mistakes | 0);
+        const mPerLife = Math.max(1, Math.ceil(limit / CFG.maxLives));
+        const livesLeft = Math.max(0, Math.min(CFG.maxLives, Math.ceil((limit - mTotal) / mPerLife)));
+        const h = 58, danger = livesLeft <= 1 || mTotal >= limit - 1;
         panel(c, y, h, danger ? COL.danger : COL.gold, danger ? 8 + 6 * Math.sin(tAcc * 6) : 0);
         c.save(); c.translate(0, y);
         label(c, 'LIVES', 10, 14);
-        const m = s.lives === 0 ? CFG.mistakesPerLife : s.mistakes % CFG.mistakesPerLife;
         c.textAlign = 'right'; c.font = 'bold 9px monospace';
-        c.fillStyle = s.lives === 0 ? COL.danger : COL.text;
-        c.fillText(s.lives === 0 ? 'MECHANISM JAMMED' : 'MISTAKES ' + m + '/' + CFG.mistakesPerLife, CFG.w - 10, 14);
+        c.fillStyle = mTotal >= limit ? COL.danger : COL.text;
+        c.fillText(mTotal >= limit ? 'MECHANISM JAMMED' : 'MISTAKES ' + mTotal + '/' + limit, CFG.w - 10, 14);
         for (let i = 0; i < CFG.maxLives; i++) {
             const gx = 22 + i * 28, gy = 31;
             gearPath(c, gx, gy, 9, 10);
-            if (i < s.lives) { c.fillStyle = COL.gold; c.fill(); c.strokeStyle = COL.goldHi; }
+            if (i < livesLeft) { c.fillStyle = COL.gold; c.fill(); c.strokeStyle = COL.goldHi; }
             else { c.strokeStyle = COL.dim; }
             c.lineWidth = 1.4; c.stroke();
             c.beginPath(); c.arc(gx, gy, 2.8, 0, Math.PI * 2);
             c.fillStyle = COL.bg; c.fill();
         }
         c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(10, 46, CFG.w - 20, 4.5);
-        c.fillStyle = m >= CFG.mistakesPerLife - 1 ? COL.danger : COL.flood;
-        c.fillRect(10, 46, (CFG.w - 20) * (m / CFG.mistakesPerLife), 4.5);
+        c.fillStyle = mTotal >= limit - 1 ? COL.danger : COL.flood;
+        c.fillRect(10, 46, (CFG.w - 20) * (limit > 0 ? mTotal / limit : 0), 4.5);
         c.restore();
         return h;
     }

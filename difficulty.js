@@ -278,8 +278,8 @@
         if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 10, 116); }
         else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 10, 116); dc.globalAlpha = 1; }
         else if (cfg.tip) {
-            dc.fillStyle = cfg.color || '#9c9273'; dc.font = '8.5px monospace';
-            dc.fillText(cfg.tip.slice(0, 34), 10, 116);
+            dc.fillStyle = cfg.color || '#9c9273'; dc.font = '8px monospace';
+            dc.fillText(cfg.tip.slice(0, 39), 10, 116);
         }
         dc.restore();
     }
@@ -288,8 +288,9 @@
         const timeLim = cfg.timeLimit != null ? cfg.timeLimit : cfg.time;
         const cap = cfg.oreCap != null ? cfg.oreCap : cfg.maxInPlay;
         const maxM = cfg.mistakeLimit != null ? cfg.mistakeLimit : cfg.lives * cfg.mistakesPerLife;
+        const recEvery = cfg.recoverEvery || cfg.mistakeRecoveryEvery;
         const lines = [
-            (cfg.subtitle ? cfg.subtitle + ' · ' : '') + 'Time ' + fmt(timeLim) + ' · Mistakes ' + maxM,
+            (cfg.subtitle ? cfg.subtitle + ' · ' : '') + 'Time ' + fmt(timeLim) + ' · Mistakes ' + maxM + (recEvery ? ' (-1/' + recEvery + ' sorted)' : ''),
             'Tide ' + cfg.tideInterval + 's' + (cfg.tideJitter ? ' (±' + cfg.tideJitter + 's)' : '') + ', ' + currentLabel(cfg.tideStrength).toLowerCase() + (cfg.tideSurgeInterval ? ' + 2x surge every ' + cfg.tideSurgeInterval + 's' : ' current'),
             cfg.lanes >= 2 ? (cfg.lanes + ' lanes · ' + (cfg.gateOpenSec ? cfg.gateOpenSec + 's open / ' + cfg.gateClosedSec + 's closed' : 'alternating gates')) : 'Single outer collector ring (tutorial)',
             'Cap ' + cap + ' · Spawn ' + (cfg.spawnRateMult || cfg.oreSpawnRate) + 'x · ' + (cfg.retroIntervalMin ? 'arms flip ' + cfg.retroIntervalMin + '-' + cfg.retroIntervalMax + 's' : (cfg.reverse ? 'arms reverse' : 'steady arm'))
@@ -389,8 +390,10 @@
                     forces(dt);
                     S.left -= dt;
                     if (S.left <= 0) { S.left = 0; fail('time'); }
-                    if (S.time < S.cfg.grace || mistakesNow() < S.base) S.base = mistakesNow();
-                    else if (usedMistakes() >= allowed()) fail('mistakes');
+                    const warmup = S.cfg.mistakeWarmup != null ? S.cfg.mistakeWarmup : 10;
+                    const inWarmup = S.time < warmup;
+                    if (mistakesNow() < S.base) S.base = mistakesNow();
+                    else if (!inWarmup && usedMistakes() >= allowed()) fail('mistakes');
                 }
             }
         }

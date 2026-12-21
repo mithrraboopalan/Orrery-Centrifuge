@@ -17,15 +17,28 @@
     };
     const KEYS = ['type', 'ore', 'oreType', 'kind', 'material', 'element', 'metal', 'species', 'symbol', 'name'];
 
+    const ORE_LABELS = {
+        Cu: 'Copper', Fe: 'Iron', Au: 'Gold', Co: 'Cobalt',
+        copper: 'Copper', iron: 'Iron', gold: 'Gold', cobalt: 'Cobalt'
+    };
     const counts = { Cu: 0, Fe: 0, Au: 0 };
     const flash = { Cu: 0, Fe: 0, Au: 0 };
-    let rejected = 0, ringR = typeof CFG.ringRadius === 'number' ? CFG.ringRadius : null;
+    let rejected = 0, correctCount1 = 0, ringR = typeof CFG.ringRadius === 'number' ? CFG.ringRadius : null;
     let elapsed = 0, maxR = 0, debug = false, logged = false, lastMistakeTime = -1000;
+    let mistakeSources = {};
     const fx = [];
     window.collectorStats = { counts, get rejected() { return rejected; } };                   // visual effects
+    window.resetMistakeTracking = () => { lastMistakeTime = -1000; mistakeSources = {}; };
+    window.getTopMistakeSource = () => {
+        let bestKey = null, bestVal = 0;
+        Object.keys(mistakeSources).forEach(k => {
+            if (mistakeSources[k] > bestVal) { bestVal = mistakeSources[k]; bestKey = k; }
+        });
+        return bestKey ? { label: bestKey, count: bestVal } : null;
+    };
     window.resetCollectorStats = () => {
         counts.Cu = counts.Fe = counts.Au = 0; if ('Co' in counts) counts.Co = 0;
-        rejected = 0; lastMistakeTime = -1000; fx.length = 0;
+        rejected = 0; correctCount1 = 0; lastMistakeTime = -1000; mistakeSources = {}; fx.length = 0;
         if (window.oreSys && window.oreSys.particles) {
             window.oreSys.particles.forEach(p => { p.mistakeCounted = false; p.__counted = false; });
         }
@@ -39,28 +52,31 @@
         const cfg = window.LEVELS && window.LEVELS[lv];
         const laneState = window.laneMode && window.level2Debug && window.level2Debug.state;
         const ds = window.difficulty && window.difficulty.state;
-        const tNow = laneState ? laneState.time : performance.now() / 1000;
+        const tNow = laneState ? laneState.time : (ds ? ds.time : performance.now() / 1000);
+        const elapsedLv = ds ? ds.time : (laneState ? laneState.time : tNow);
 
         if (laneState && cfg && !o.bypassGrace) {
-            const startGrace = cfg.mistakeStartGrace || 0;
             const tideGrace = cfg.mistakeTideGrace || 0;
             const retroGrace = cfg.mistakeRetroGrace || 0;
-            const startTime = ds ? ds.time : laneState.time;
-            if (startGrace > 0 && startTime < startGrace) return false;
             if (tideGrace > 0 && laneState.lastTideFlipTime >= 0 && (laneState.time - laneState.lastTideFlipTime) < tideGrace) return false;
             if (retroGrace > 0 && laneState.lastRetroFlipTime >= 0 && (laneState.time - laneState.lastRetroFlipTime) < retroGrace) return false;
         }
 
-        const cd = (cfg && cfg.mistakeCooldown != null) ? cfg.mistakeCooldown : 0.8;
+        const cd = (cfg && cfg.mistakeCooldown != null) ? cfg.mistakeCooldown : 1.5;
         if (!o.bypassCooldown && (tNow - lastMistakeTime < cd)) return false;
 
         ore.mistakeCounted = true;
         ore.__counted = true;
-        if (!o.bypassCooldown) lastMistakeTime = tNow;
+        lastMistakeTime = tNow;
+
+        const limit = cfg ? (cfg.mistakeLimit != null ? cfg.mistakeLimit : cfg.lives * cfg.mistakesPerLife) : 15;
+        const warmup = (cfg && cfg.mistakeWarmup != null) ? cfg.mistakeWarmup : 10;
+        const inWarmup = warmup > 0 && elapsedLv < warmup;
 
         let total;
         if (laneState) {
-            laneState.mistakes++;
+            if (inWarmup && laneState.mistakes >= limit - 1) laneState.mistakes = limit - 1;
+            else laneState.mistakes++;
             total = laneState.mistakes;
             const sys = window.oreSys;
             if (sys && sys.particles) {
@@ -69,10 +85,18 @@
                 if (sys.hoveredParticle === ore) sys.hoveredParticle = null;
             }
         } else {
-            rejected++;
+            if (inWarmup && rejected >= limit - 1) rejected = limit - 1;
+            else rejected++;
             total = rejected;
         }
+
         const kind = ore.kind || ore.__k2 || ore.__k || ore.type;
+        const oreLabel = (ore.isHazard ? 'Dark ' : '') + (ORE_LABELS[kind] || kind || 'Ore');
+        const colSym = o.collector || (typeof reason === 'string' ? (reason.match(/^(Cu|Fe|Au|Co)\b/) || [])[1] : null);
+        const colLabel = o.collectorLabel || (colSym ? (ORE_LABELS[colSym] + ' collector') : String(reason || 'wrong collector'));
+        const sourceKey = oreLabel + ' hitting ' + colLabel;
+        mistakeSources[sourceKey] = (mistakeSources[sourceKey] || 0) + 1;
+
         console.log('MISTAKE', ore.id, kind, reason, 'total:', total);
         return true;
     }
@@ -141,6 +165,14 @@
                 if (sys.hoveredParticle === p) sys.hoveredParticle = null;
                 counts[kind]++;
                 flash[kind] = 1;
+                correctCount1++;
+                const cfg1 = window.LEVELS && window.LEVELS[1];
+                const recEvery1 = (cfg1 && (cfg1.recoverEvery || cfg1.mistakeRecoveryEvery)) || 3;
+                if (correctCount1 % recEvery1 === 0 && rejected > 0) {
+                    rejected = Math.max(0, rejected - 1);
+                    fx.push({ t: 'ring', x: hx, y: hy, life: 0.55, max: 0.55, color: '#81c784' });
+                    fx.push({ t: 'text', x: hx, y: hy - 18, text: '-1 mistake', life: 1, max: 1, color: '#81c784' });
+                }
                 burst(hx, hy, INFO[kind].color);
                 fx.push({ t: 'text', x: hx, y: hy, text: '+1 ' + kind, life: 1, max: 1, color: INFO[kind].color });
             } else {                                         // wrong collector: reject and bounce
@@ -154,7 +186,8 @@
                 P.x = CFG.cx + nx * back; P.y = CFG.cy + ny * back;
                 if (now - (p.__rej || 0) > 400) {
                     p.__rej = now;
-                    addMistake(p, 'wrong_sector');
+                    const hitSec = Object.keys(CFG.sectors).find(sk => inSector(sk, ang)) || 'outer ring';
+                    addMistake(p, hitSec + ' sector', { collector: hitSec === 'outer ring' ? null : hitSec, collectorLabel: hitSec === 'outer ring' ? 'outer ring' : null });
                     fx.push({ t: 'rej', x: hx, y: hy, life: 0.35, max: 0.35 });
                 }
             }

@@ -222,6 +222,7 @@
         S.comets = []; S.cometTimer = 5.5;
         S.done = false; S.t0 = performance.now();
         if (window.resetMistakeCooldown) window.resetMistakeCooldown();
+        if (window.resetMistakeTracking) window.resetMistakeTracking();
         if (window.oreSys && window.oreSys.particles) {
             window.oreSys.particles.forEach(p => { p.mistakeCounted = false; p.__counted = false; p.counted = false; p.__m2 = false; });
         }
@@ -473,7 +474,7 @@
             // Dark ore (Fe) clump hazard: MUST NOT be collected; wrong catch = 1 mistake
             if (p.isHazard) {
                 if (sec && open && vr > 0) {
-                    if (window.addMistake && window.addMistake(p, 'dark_clump in ' + sec + ' Lane ' + p.__lane, { bypassGrace: true, bypassCooldown: true })) {
+                    if (window.addMistake && window.addMistake(p, 'dark_clump in ' + sec + ' Lane ' + p.__lane, { bypassGrace: true, collector: sec })) {
                         fx.push({ t: 'ring', x: hx, y: hy, life: 0.45, max: 0.45, color: '#ff5252' });
                         puff(hx, hy, '#ff5252', 'DARK CLUMP!');
                     }
@@ -499,7 +500,7 @@
                 shared.counts[kind]++;
                 S.flash[p.__lane][kind] = 1;
                 S.correctCount++;
-                const recEvery = (S.cfg && S.cfg.mistakeRecoveryEvery) || 8;
+                const recEvery = (S.cfg && (S.cfg.recoverEvery || S.cfg.mistakeRecoveryEvery)) || 4;
                 if (S.correctCount % recEvery === 0 && S.mistakes > 0) {
                     S.mistakes = Math.max(0, S.mistakes - 1);
                     fx.push({ t: 'ring', x: hx, y: hy, life: 0.55, max: 0.55, color: '#81c784' });
@@ -517,7 +518,7 @@
                 const enteringCollector = absorbOnly
                     ? (r + rad >= R + 1 && vr > 70 && vr >= vt * 0.35 && angDiff <= S.halfWidth * 0.65)
                     : (vr > 20 && vr >= vt * 0.2);
-                if (ready && enteringCollector && window.addMistake && window.addMistake(p, sec + ' in Lane ' + p.__lane)) {
+                if (ready && enteringCollector && window.addMistake && window.addMistake(p, sec + ' in Lane ' + p.__lane, { collector: sec })) {
                     fx.push({ t: 'ring', x: hx, y: hy, life: 0.35, max: 0.35, color: '#ef5350' });
                     continue;
                 }
