@@ -23,7 +23,9 @@
             mistakesPerLife: 5,
             mistakeDiv: 1,
             mistakeCooldown: 1.5,
+            mistakeGraceSeconds: 1.5,
             mistakeWarmup: 10,
+            warmupSeconds: 10,
             grace: 0,
             tideInterval: 20,
             tideJitter: 0,
@@ -65,7 +67,9 @@
             mistakesPerLife: 7,
             mistakeDiv: 1,
             mistakeCooldown: 1.5,
+            mistakeGraceSeconds: 1.5,
             mistakeWarmup: 10,
+            warmupSeconds: 10,
             grace: 0,
             tideInterval: 8,
             tideJitter: 0,
@@ -107,7 +111,9 @@
             mistakesPerLife: 4,
             mistakeDiv: 1,
             mistakeCooldown: 1.5,
+            mistakeGraceSeconds: 1.5,
             mistakeWarmup: 10,
+            warmupSeconds: 10,
             mistakeTideGrace: 2,
             tideWarning: 1.5,
             grace: 0,
@@ -154,7 +160,9 @@
             mistakesPerLife: 4,
             mistakeDiv: 1,
             mistakeCooldown: 1.5,
+            mistakeGraceSeconds: 1.5,
             mistakeWarmup: 10,
+            warmupSeconds: 10,
             mistakeRetroGrace: 2,
             retroWarning: 1.5,
             absorbWrongOnly: false,
@@ -204,7 +212,9 @@
             mistakesPerLife: 5,
             mistakeDiv: 1,
             mistakeCooldown: 1.5,
+            mistakeGraceSeconds: 1.5,
             mistakeWarmup: 10,
+            warmupSeconds: 10,
             mistakeTideGrace: 2,
             mistakeRetroGrace: 2,
             tideWarning: 1.5,
@@ -246,12 +256,69 @@
         }
     };
     Object.values(LEVELS).forEach(cfg => {
+        if (cfg.mistakeGraceSeconds == null) cfg.mistakeGraceSeconds = cfg.mistakeCooldown != null ? cfg.mistakeCooldown : 1.5;
+        if (cfg.warmupSeconds == null) cfg.warmupSeconds = cfg.mistakeWarmup != null ? cfg.mistakeWarmup : 10;
+        cfg.mistakeCooldown = cfg.mistakeGraceSeconds;
+        cfg.mistakeWarmup = cfg.warmupSeconds;
         cfg.mistakeRecoveryEvery = cfg.recoverEvery;
-        const recTxt = cfg.recoverEvery ? ' · -1/' + cfg.recoverEvery + ' sorted' : '';
-        const hazTxt = cfg.hazardComets ? ' · dodge comets' : (cfg.hazardDarkClumps ? ' · avoid dark Fe' : '');
-        cfg.tip = cfg.mistakeLimit + ' max' + recTxt + hazTxt;
+        cfg.tip = `${cfg.mistakeLimit} mistakes allowed in ${cfg.title}, and every ${cfg.recoverEvery} sorted recovers 1.`;
     });
     window.LEVELS = LEVELS;
+
+    // Automated startup self-check across LEVELS 1-5
+    window.auditLevelsConfig = function () {
+        const rows = [];
+        const warnings = [];
+        const sigs = new Map();
+        Object.keys(LEVELS).sort((a, b) => a - b).forEach(k => {
+            const cfg = LEVELS[k];
+            rows.push({
+                level: cfg.level,
+                title: cfg.title,
+                mistakeLimit: cfg.mistakeLimit,
+                recoverEvery: cfg.recoverEvery,
+                lanes: cfg.lanes,
+                arms: cfg.armCount,
+                tideInterval: cfg.tideInterval,
+                spawnRate: cfg.oreSpawnRate,
+                timeLimit: cfg.timeLimit
+            });
+            if (cfg.mistakeLimit < 6) {
+                const msg = `[LevelAudit] Level ${cfg.level} (${cfg.title}) has mistakeLimit=${cfg.mistakeLimit} (< 6)`;
+                warnings.push(msg); console.warn(msg);
+            }
+            if (!cfg.tip || String(cfg.tip).indexOf(String(cfg.mistakeLimit)) === -1) {
+                const msg = `[LevelAudit] Level ${cfg.level} tip ("${cfg.tip}") does not contain mistakeLimit (${cfg.mistakeLimit})`;
+                warnings.push(msg); console.warn(msg);
+            }
+            const sig = JSON.stringify({
+                mistakeLimit: cfg.mistakeLimit, recoverEvery: cfg.recoverEvery, lanes: cfg.lanes,
+                arms: cfg.armCount, tideInterval: cfg.tideInterval, spawnRate: cfg.oreSpawnRate,
+                timeLimit: cfg.timeLimit, targets: cfg.targets, reverse: !!cfg.reverse,
+                hazardDarkClumps: !!cfg.hazardDarkClumps, hazardComets: !!cfg.hazardComets,
+                preciseSplit: !!cfg.preciseSplit, tideSurgeInterval: cfg.tideSurgeInterval || 0
+            });
+            if (sigs.has(sig)) {
+                const prev = sigs.get(sig);
+                const msg = `[LevelAudit] Level ${cfg.level} (${cfg.title}) has identical difficulty values to Level ${prev}`;
+                warnings.push(msg); console.warn(msg);
+            } else {
+                sigs.set(sig, cfg.level);
+            }
+        });
+        if (console.table) console.table(rows);
+        else console.log('[LevelAudit]', rows);
+        return { ok: warnings.length === 0, warnings, rows };
+    };
+    window.auditLevelsConfig();
+
+    // Debug helper (Shift+W): fill current level's collector targets cleanly for testing
+    window.fillCollectorsForTest = function () {
+        const lv = window.gameLevel || 1;
+        if (lv <= 1 && window.fillLevel1Targets) return window.fillLevel1Targets();
+        if (window.fillLaneTargets) return window.fillLaneTargets();
+        return false;
+    };
 
     // Safe localStorage progression with in-memory fallback
     const STORAGE_KEY = 'orrery_unlocked_level';
@@ -429,6 +496,12 @@
 
     // ---------- input tracking ----------
     window.addEventListener('keydown', e => {
+        if (e.shiftKey && !e.repeat && (e.key === 'W' || e.key === 'w')) {
+            e.preventDefault();
+            if (window.dismissBriefing) window.dismissBriefing();
+            if (window.fillCollectorsForTest) window.fillCollectorsForTest();
+            return;
+        }
         if (S.level !== 1 || S.done) return;
         const k = e.key.toLowerCase();
         if (k === 'a' || k === 'd' || k === 'arrowleft' || k === 'arrowright') S.rot++;

@@ -471,10 +471,10 @@
             for (const k of Object.keys(sectors)) if (inSector(sectors[k], ang)) { sec = k; break; }
             const open = S.gates[p.__lane].accepting;
 
-            // Dark ore (Fe) clump hazard: MUST NOT be collected; wrong catch = 1 mistake
+            // Dark ore (Fe) clump hazard: MUST NOT be collected; wrong catch = 1 mistake (same grace/cooldown rules)
             if (p.isHazard) {
                 if (sec && open && vr > 0) {
-                    if (window.addMistake && window.addMistake(p, 'dark_clump in ' + sec + ' Lane ' + p.__lane, { bypassGrace: true, collector: sec })) {
+                    if (window.addMistake && window.addMistake(p, 'dark_clump in ' + sec + ' Lane ' + p.__lane, { collector: sec })) {
                         fx.push({ t: 'ring', x: hx, y: hy, life: 0.45, max: 0.45, color: '#ff5252' });
                         puff(hx, hy, '#ff5252', 'DARK CLUMP!');
                     }
@@ -544,6 +544,15 @@
             document.body.dispatchEvent(new KeyboardEvent(t, { key: 'r', code: 'KeyR', bubbles: true })));
         window.dispatchEvent(new CustomEvent('orrery:start', { detail: { level: n } }));
     }
+    window.fillLaneTargets = function () {
+        if (!S.active || S.done) return false;
+        S.laneList.forEach(k => {
+            Object.keys(S.targets).forEach(o => { S.lane[k][o] = S.targets[o]; });
+        });
+        Object.keys(S.targets).forEach(o => { shared.counts[o] = S.targets[o] * S.laneList.length; });
+        complete();
+        return true;
+    };
     function complete() {
         S.done = true;
         const lv = S.level || 2;

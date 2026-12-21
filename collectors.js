@@ -25,10 +25,17 @@
     const flash = { Cu: 0, Fe: 0, Au: 0 };
     let rejected = 0, correctCount1 = 0, ringR = typeof CFG.ringRadius === 'number' ? CFG.ringRadius : null;
     let elapsed = 0, maxR = 0, debug = false, logged = false, lastMistakeTime = -1000;
-    let mistakeSources = {};
+    let mistakeSources = {}, mistakeLog = [];
     const fx = [];
     window.collectorStats = { counts, get rejected() { return rejected; } };                   // visual effects
-    window.resetMistakeTracking = () => { lastMistakeTime = -1000; mistakeSources = {}; };
+    window.resetMistakeTracking = () => { lastMistakeTime = -1000; mistakeSources = {}; mistakeLog = []; };
+    window.getMistakeLog = () => mistakeLog.slice();
+    window.fillLevel1Targets = () => {
+        const cfg1 = window.LEVELS && window.LEVELS[1];
+        const tgt = (cfg1 && cfg1.targets) || { Cu: 5, Fe: 5, Au: 3 };
+        Object.keys(tgt).forEach(k => { counts[k] = tgt[k]; });
+        return true;
+    };
     window.getTopMistakeSource = () => {
         let bestKey = null, bestVal = 0;
         Object.keys(mistakeSources).forEach(k => {
@@ -38,7 +45,7 @@
     };
     window.resetCollectorStats = () => {
         counts.Cu = counts.Fe = counts.Au = 0; if ('Co' in counts) counts.Co = 0;
-        rejected = 0; correctCount1 = 0; lastMistakeTime = -1000; mistakeSources = {}; fx.length = 0;
+        rejected = 0; correctCount1 = 0; lastMistakeTime = -1000; mistakeSources = {}; mistakeLog = []; fx.length = 0;
         if (window.oreSys && window.oreSys.particles) {
             window.oreSys.particles.forEach(p => { p.mistakeCounted = false; p.__counted = false; });
         }
@@ -62,7 +69,8 @@
             if (retroGrace > 0 && laneState.lastRetroFlipTime >= 0 && (laneState.time - laneState.lastRetroFlipTime) < retroGrace) return false;
         }
 
-        const cd = (cfg && cfg.mistakeCooldown != null) ? cfg.mistakeCooldown : 1.5;
+        const cd = (cfg && cfg.mistakeGraceSeconds != null) ? cfg.mistakeGraceSeconds
+            : ((cfg && cfg.mistakeCooldown != null) ? cfg.mistakeCooldown : 1.5);
         if (!o.bypassCooldown && (tNow - lastMistakeTime < cd)) return false;
 
         ore.mistakeCounted = true;
@@ -70,7 +78,8 @@
         lastMistakeTime = tNow;
 
         const limit = cfg ? (cfg.mistakeLimit != null ? cfg.mistakeLimit : cfg.lives * cfg.mistakesPerLife) : 15;
-        const warmup = (cfg && cfg.mistakeWarmup != null) ? cfg.mistakeWarmup : 10;
+        const warmup = (cfg && cfg.warmupSeconds != null) ? cfg.warmupSeconds
+            : ((cfg && cfg.mistakeWarmup != null) ? cfg.mistakeWarmup : 10);
         const inWarmup = warmup > 0 && elapsedLv < warmup;
 
         let total;
@@ -96,6 +105,7 @@
         const colLabel = o.collectorLabel || (colSym ? (ORE_LABELS[colSym] + ' collector') : String(reason || 'wrong collector'));
         const sourceKey = oreLabel + ' hitting ' + colLabel;
         mistakeSources[sourceKey] = (mistakeSources[sourceKey] || 0) + 1;
+        mistakeLog.push({ time: +elapsedLv.toFixed(2), ore: oreLabel, collector: colLabel });
 
         console.log('MISTAKE', ore.id, kind, reason, 'total:', total);
         return true;
@@ -272,7 +282,7 @@
         if (k === 'k') debug = !debug;
         if (e.key === '[' && ringR) ringR -= 2;
         if (e.key === ']' && ringR) ringR += 2;
-        if (k === 'r') { counts.Cu = counts.Fe = counts.Au = 0; rejected = 0; }
+        if (k === 'r' && window.resetCollectorStats) window.resetCollectorStats();
     });
 
     let last = performance.now();

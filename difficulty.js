@@ -167,7 +167,12 @@
         if (window.oreSys && window.oreSys.particles) window.oreSys.particles.length = 0;   // nothing can be completed now
         const cnt = window.collectorStats ? window.collectorStats.counts : { Cu: 0, Fe: 0, Au: 0, Co: 0 };
         const timeLim = S.cfg.timeLimit != null ? S.cfg.timeLimit : S.cfg.time;
-        const spent = Math.round(timeLim - Math.max(0, S.left));
+        const exactSpent = Math.max(0, timeLim - Math.max(0, S.left));
+        if (exactSpent < 20) {
+            const mLog = window.getMistakeLog ? window.getMistakeLog() : [];
+            console.warn('[Fast Loss Warning] Level ' + S.level + ' (' + (S.cfg.title || S.cfg.name) + ') lost in ' + exactSpent.toFixed(2) + 's (' + reason + '). Mistake log:', mLog);
+        }
+        const spent = Math.round(exactSpent);
         const isTime = reason === 'time';
         const oreText = `Copper ${cnt.Cu | 0} &nbsp; Iron ${cnt.Fe | 0} &nbsp; Gold ${cnt.Au | 0}` +
             (S.cfg.oreTypes && S.cfg.oreTypes.includes('cobalt') ? ` &nbsp; Cobalt ${cnt.Co | 0}` : '');
@@ -277,9 +282,11 @@
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
         if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 10, 116); }
         else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 10, 116); dc.globalAlpha = 1; }
-        else if (cfg.tip) {
+        else if (cfg.mistakeLimit != null) {
             dc.fillStyle = cfg.color || '#9c9273'; dc.font = '8px monospace';
-            dc.fillText(cfg.tip.slice(0, 39), 10, 116);
+            const recStr = cfg.recoverEvery ? ' · -1/' + cfg.recoverEvery + ' sorted' : '';
+            const hazStr = cfg.hazardComets ? ' · comets' : (cfg.hazardDarkClumps ? ' · dark Fe' : '');
+            dc.fillText((cfg.mistakeLimit + ' max' + recStr + hazStr).slice(0, 39), 10, 116);
         }
         dc.restore();
     }
@@ -390,7 +397,8 @@
                     forces(dt);
                     S.left -= dt;
                     if (S.left <= 0) { S.left = 0; fail('time'); }
-                    const warmup = S.cfg.mistakeWarmup != null ? S.cfg.mistakeWarmup : 10;
+                    const warmup = S.cfg.warmupSeconds != null ? S.cfg.warmupSeconds
+                        : (S.cfg.mistakeWarmup != null ? S.cfg.mistakeWarmup : 10);
                     const inWarmup = S.time < warmup;
                     if (mistakesNow() < S.base) S.base = mistakesNow();
                     else if (!inWarmup && usedMistakes() >= allowed()) fail('mistakes');

@@ -7,27 +7,13 @@
     };
     const NAMES = { Cu: 'Copper', Fe: 'Iron', Au: 'Gold', Co: 'Cobalt' };
     const COLS = { Cu: '#e08a4b', Fe: '#9fc5e8', Au: '#ffd54f', Co: '#6c8cff' };
-    const TIME_TIPS = {
-        1: 'Tip: press F early to feed ore and use the tide flip to reach matching rings.',
-        2: 'Tip: gates alternate—work Lane A during EBB and Lane B during FLOOD.',
-        3: 'Tip: Cobalt is nimble and tides flip fast—feed early across both lanes.',
-        4: 'Tip: arms reverse often and ore cap is tight—make quick adjustments.',
-        5: 'Tip: jittered tides flip fast—watch the countdown across all three lanes.'
-    };
-    const MISTAKE_TIPS = {
-        1: 'check each collector colour before releasing ore',
-        2: 'CLOSED flashes are free; only wrong ore at an open gate counts',
-        3: 'steer wrong ores away from open sectors during Tidal Surge',
-        4: 'avoid dark clumps and watch wrong collectors after reversals',
-        5: 'filled sectors bounce overflow cleanly; watch comets & dark clumps'
-    };
     function buildTip(level, reason, cfgL) {
-        if (reason === 'time') return TIME_TIPS[level] || '';
-        const maxM = cfgL && cfgL.mistakeLimit != null ? cfgL.mistakeLimit : (cfgL && cfgL.lives && cfgL.mistakesPerLife ? cfgL.lives * cfgL.mistakesPerLife : 0);
-        const rec = cfgL ? (cfgL.recoverEvery || cfgL.mistakeRecoveryEvery || 0) : 0;
-        const base = MISTAKE_TIPS[level] || '';
-        if (!maxM) return base ? 'Tip: ' + base + '.' : '';
-        return 'Tip: ' + maxM + ' max' + (rec ? ', -1 per ' + rec + ' sorted' : '') + (base ? ' — ' + base : '.');
+        if (!cfgL) return '';
+        if (reason === 'time') {
+            const lanes = cfgL.lanes || 1;
+            return 'Tip: ' + cfgL.title + ' (' + lanes + ' lane' + (lanes > 1 ? 's' : '') + ', ' + cfgL.tideInterval + 's tide) — feed early (F) and aim for matching collectors.';
+        }
+        return 'Tip: ' + (cfgL.tip || (cfgL.mistakeLimit + ' mistakes allowed in ' + cfgL.title + ', and every ' + cfgL.recoverEvery + ' sorted recovers 1.'));
     }
 
     const S = { screen: null, frozen: false, startT: performance.now(), anim: 0, ctx: null, campaign: {} };
@@ -230,6 +216,7 @@
         closeScreen();
         if (a === 'menu') {
             window.orreryCarryScore = 0;
+            S.campaign = {};
             if (window.openMenu) window.openMenu();        // the game stays frozen behind the menu until Play is pressed
             else location.reload();
             return;
@@ -239,6 +226,7 @@
             window.orreryCarryScore = prevTotal;
         } else if (a === 'playagain') {
             window.orreryCarryScore = 0;
+            S.campaign = {};
         } else if (a === 'restart') {
             if (level === 1) window.orreryCarryScore = 0;
         }
@@ -329,6 +317,10 @@
     function terminal(win, reason) {
         if (S.screen) return;
         const d = gather(win, reason);
+        if (!win && d.used < 20 && !(window.difficulty && window.difficulty.state && window.difficulty.state.over)) {
+            const mLog = window.getMistakeLog ? window.getMistakeLog() : [];
+            console.warn('[Fast Loss Warning] Level ' + d.level + ' lost in ' + d.used.toFixed(2) + 's (' + reason + '). Mistake log:', mLog);
+        }
         if (window.difficulty && window.difficulty.state) window.difficulty.state.over = true;   // stop the level timer
         freeze();
         show(d);
