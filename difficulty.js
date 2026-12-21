@@ -48,23 +48,38 @@
             wrapTide(t);
             t.interval = cfg.tideInterval; t.transition = cfg.tideTransition; t.strength = cfg.tideStrength;
             t.jitter = cfg.tideJitter || 0;
+            t.surgeInterval = cfg.tideSurgeInterval || 0;
+            t.surgeDuration = cfg.tideSurgeDuration || 4;
+            t.surgeMult = cfg.tideSurgeMult || 2;
             t.reset();
         }
         if (window.oreSys && typeof window.oreSys.setLevelConfig === 'function') {
             window.oreSys.setLevelConfig({
                 oreTypes: cfg.oreTypes,
                 oreSpawnRate: cfg.oreSpawnRate,
-                oreCap: cfg.oreCap
+                oreCap: cfg.oreCap,
+                hazardDarkClumps: cfg.hazardDarkClumps,
+                extraStars: cfg.extraStars
             });
         }
-        if (window.retro) window.retro.arms.forEach(a => {
+        if (window.retro) window.retro.arms.forEach((a, idx) => {
             if (a.__bs0 === undefined) a.__bs0 = a.baseSpeed;
             a.baseSpeed = a.__bs0 * armScale;
             a.accel = a.baseSpeed / 1.5;
             a.omega = (a.omega < 0 ? -1 : 1) * a.baseSpeed;
             a.__i0 = a.__i0 || a.interval;
-            a.interval = a.__i0 * cfg.retroScale;
-            a.timer = a.interval;
+            a.minInterval = cfg.retroIntervalMin || 0;
+            a.maxInterval = cfg.retroIntervalMax || 0;
+            if (a.minInterval > 0 && a.maxInterval >= a.minInterval) {
+                a.interval = (a.minInterval + a.maxInterval) * 0.5;
+                a.timer = a.nextInterval ? a.nextInterval() : a.interval;
+            } else if (cfg.retroInterval) {
+                a.interval = +(cfg.retroInterval + (idx - 1) * 0.4).toFixed(2);
+                a.timer = a.interval;
+            } else {
+                a.interval = a.__i0 * cfg.retroScale;
+                a.timer = a.interval;
+            }
         });
         if (window.hudCfg) { window.hudCfg.maxLives = cfg.lives; window.hudCfg.mistakesPerLife = cfg.mistakesPerLife; }
         showBriefing(n, cfg);
@@ -252,15 +267,18 @@
         bar(dc, 10, 69, w - 20, used / max, hot ? '#ef5350' : '#ffb74d');
 
         dc.textAlign = 'left'; dc.font = '9px monospace'; dc.fillStyle = '#cbbf94';
-        const jitterTxt = cfg.tideJitter ? ' (±' + cfg.tideJitter + 's)' : '';
-        dc.fillText('Tide ' + cfg.tideInterval + 's' + jitterTxt + ' · ' + currentLabel(cfg.tideStrength), 10, 90);
-        dc.fillText('Cap ' + cap + ' · ' + (cfg.reverse ? 'arms reverse' : 'steady arm'), 10, 102);
+        const jitterTxt = cfg.tideJitter ? '±' + cfg.tideJitter + 's' : '';
+        const surgeTxt = cfg.tideSurgeInterval ? ' · 2X@' + cfg.tideSurgeInterval + 's' : '';
+        dc.fillText('Tide ' + cfg.tideInterval + 's' + jitterTxt + ' ' + currentLabel(cfg.tideStrength) + surgeTxt, 10, 90);
+        const gateTxt = cfg.gateOpenSec ? (cfg.lanes + 'L ' + cfg.gateOpenSec + 's/' + cfg.gateClosedSec + 's') : ('Cap ' + cap);
+        const revTxt = cfg.retroIntervalMin ? ('flip ' + cfg.retroIntervalMin + '-' + cfg.retroIntervalMax + 's') : (cfg.reverse ? (cfg.retroInterval ? 'flip ~' + cfg.retroInterval + 's' : 'arms reverse') : 'steady arm');
+        dc.fillText(gateTxt + ' · ' + revTxt, 10, 102);
 
         const inPlay = window.oreSys && window.oreSys.particles ? window.oreSys.particles.length : 0;
         if (S.paused) { dc.fillStyle = '#4dd0e1'; dc.fillText('PAUSED (timer stopped)', 10, 116); }
         else if (inPlay < 4 && !S.over) { dc.globalAlpha = blink; dc.fillStyle = '#ffd54f'; dc.fillText('Low on ore: press F to feed', 10, 116); dc.globalAlpha = 1; }
         else if (cfg.tip) {
-            dc.fillStyle = '#9c9273'; dc.font = '8.5px monospace';
+            dc.fillStyle = cfg.color || '#9c9273'; dc.font = '8.5px monospace';
             dc.fillText(cfg.tip.slice(0, 34), 10, 116);
         }
         dc.restore();
@@ -271,13 +289,14 @@
         const cap = cfg.oreCap != null ? cfg.oreCap : cfg.maxInPlay;
         const maxM = cfg.mistakeLimit != null ? cfg.mistakeLimit : cfg.lives * cfg.mistakesPerLife;
         const lines = [
-            'Time limit: ' + fmt(timeLim) + ' · Mistakes allowed: ' + maxM,
-            'Tide flips every ' + cfg.tideInterval + 's' + (cfg.tideJitter ? ' (±' + cfg.tideJitter + 's jitter)' : '') + ', ' + currentLabel(cfg.tideStrength).toLowerCase() + ' current',
-            cfg.lanes === 2 ? 'Dual lanes A & B · gate open ' + Math.round((cfg.gateOpenFraction || 1) * 100) + '% of each tide' : 'Single outer collector ring (tutorial)',
-            'Chamber cap: ' + cap + ' · ' + (cfg.reverse ? '3 planetary arms reverse' : '1 steady planetary arm')
+            (cfg.subtitle ? cfg.subtitle + ' · ' : '') + 'Time ' + fmt(timeLim) + ' · Mistakes ' + maxM,
+            'Tide ' + cfg.tideInterval + 's' + (cfg.tideJitter ? ' (±' + cfg.tideJitter + 's)' : '') + ', ' + currentLabel(cfg.tideStrength).toLowerCase() + (cfg.tideSurgeInterval ? ' + 2x surge every ' + cfg.tideSurgeInterval + 's' : ' current'),
+            cfg.lanes >= 2 ? (cfg.lanes + ' lanes · ' + (cfg.gateOpenSec ? cfg.gateOpenSec + 's open / ' + cfg.gateClosedSec + 's closed' : 'alternating gates')) : 'Single outer collector ring (tutorial)',
+            'Cap ' + cap + ' · Spawn ' + (cfg.spawnRateMult || cfg.oreSpawnRate) + 'x · ' + (cfg.retroIntervalMin ? 'arms flip ' + cfg.retroIntervalMin + '-' + cfg.retroIntervalMax + 's' : (cfg.reverse ? 'arms reverse' : 'steady arm'))
         ];
-        if (cfg.oreTypes && cfg.oreTypes.includes('cobalt')) lines.push('4 ore types active: Cu, Fe, Au, Cobalt (Co)');
-        if (cfg.preciseSplit) lines.push('Grand Orrery rule: collectors reject overflow past exact quota');
+        if (cfg.hazardDarkClumps) lines.push('Hazard: Dark Fe clumps — DO NOT collect!');
+        if (cfg.hazardComets) lines.push('Hazard: Fast comets knock arms off course for 1.5s!');
+        if (cfg.preciseSplit) lines.push('Exact quota split: excess ore bounces cleanly');
         return lines;
     }
 
@@ -321,6 +340,7 @@
         S.idle = 0;
         const btn = briefEl.querySelector('#mb-start-btn');
         if (btn && document.activeElement === btn) btn.blur();
+        if (window.triggerLevelBanner && S.level) window.triggerLevelBanner(S.level);
     }
 
     window.dismissBriefing = closeBriefing;

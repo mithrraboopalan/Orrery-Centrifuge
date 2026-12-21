@@ -66,7 +66,7 @@
         });
         if (window.tide) { window.tide.reset(); window.tide.flash = 0; }          // 4. tide
         [window.collectorStats, window.__origStats].forEach(cs => {               // 5. counts
-            if (cs && cs.counts) cs.counts.Cu = cs.counts.Fe = cs.counts.Au = 0;
+            if (cs && cs.counts) { cs.counts.Cu = cs.counts.Fe = cs.counts.Au = 0; if ('Co' in cs.counts) cs.counts.Co = 0; }
         });
         if (window.controlsReset) window.controlsReset(); else tap('Escape');     // 6. selection and offsets
         if (window.fxReset) window.fxReset();                                      // 7. visual effects

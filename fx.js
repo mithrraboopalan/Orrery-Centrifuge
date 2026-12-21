@@ -214,13 +214,17 @@
             }
             st.glow = Math.max(0, st.glow - dt / 1.3);
 
+            const cfg = window.LEVELS && window.LEVELS[window.gameLevel || 1];
+            const trailsBoost = cfg && cfg.armTrails;
             const mag = Math.min(1, Math.abs(st.om) / 0.5);                          // motion trail, fades smoothly through the reversal
-            if (mag > 0.04) {
-                const span = clamp(st.om * 0.3, -1.2, 1.2);
-                ctx.strokeStyle = COL.brass; ctx.lineCap = 'round';
-                for (let k = 0; k < 5; k++) {
-                    ctx.globalAlpha = 0.38 * (1 - k / 5) * mag; ctx.lineWidth = 6 - k;
-                    ctx.beginPath(); ctx.arc(cx, cy, len, a - span * (k / 5), a - span * ((k + 1) / 5), span > 0); ctx.stroke();
+            if (mag > 0.04 || trailsBoost) {
+                const m = trailsBoost ? Math.max(0.75, mag) : mag;
+                const span = clamp((st.om || 0.6) * (trailsBoost ? 0.55 : 0.3), -1.4, 1.4);
+                ctx.strokeStyle = trailsBoost ? '#d946ef' : COL.brass; ctx.lineCap = 'round';
+                const steps = trailsBoost ? 7 : 5;
+                for (let k = 0; k < steps; k++) {
+                    ctx.globalAlpha = (trailsBoost ? 0.55 : 0.38) * (1 - k / steps) * m; ctx.lineWidth = (trailsBoost ? 8 : 6) - k;
+                    ctx.beginPath(); ctx.arc(cx, cy, len, a - span * (k / steps), a - span * ((k + 1) / steps), span > 0); ctx.stroke();
                 }
                 ctx.lineCap = 'butt';
             }
@@ -317,6 +321,38 @@
         }
     }
 
+    function drawThemeOverlay(R) {
+        const cfg = window.LEVELS && window.LEVELS[window.gameLevel || 1];
+        const theme = cfg && cfg.visualTheme;
+        if (!theme || theme === 'classic' || theme === 'dual') return;
+        ctx.save();
+        if (theme === 'blue') {
+            const gr = ctx.createRadialGradient(CFG.cx, CFG.cy, R * 0.25, CFG.cx, CFG.cy, R * 1.45);
+            gr.addColorStop(0, 'rgba(30, 130, 255, 0.08)');
+            gr.addColorStop(1, 'rgba(10, 40, 120, 0.14)');
+            ctx.fillStyle = gr; ctx.fillRect(0, 0, L.W, L.H);
+        } else if (theme === 'purpleRed') {
+            const pulse = 0.5 + 0.5 * Math.sin(time * 3.5);
+            const gr = ctx.createRadialGradient(CFG.cx, CFG.cy, R * 0.2, CFG.cx, CFG.cy, R * 1.5);
+            gr.addColorStop(0, 'rgba(180, 30, 160, 0.09)');
+            gr.addColorStop(1, `rgba(220, 35, 70, ${(0.08 + 0.07 * pulse).toFixed(3)})`);
+            ctx.fillStyle = gr; ctx.fillRect(0, 0, L.W, L.H);
+        } else if (theme === 'goldGrand') {
+            const pulse = 0.5 + 0.5 * Math.sin(time * 4.0);
+            const gr = ctx.createRadialGradient(CFG.cx, CFG.cy, R * 0.15, CFG.cx, CFG.cy, R * 1.5);
+            gr.addColorStop(0, `rgba(255, 215, 90, ${(0.10 + 0.06 * pulse).toFixed(3)})`);
+            gr.addColorStop(1, 'rgba(212, 175, 55, 0.04)');
+            ctx.fillStyle = gr; ctx.fillRect(0, 0, L.W, L.H);
+            if (cfg.pulsingBorder) {
+                ctx.globalAlpha = 0.45 + 0.45 * pulse;
+                ctx.strokeStyle = '#ffd54f';
+                ctx.lineWidth = 4 + 2 * pulse;
+                ctx.beginPath(); ctx.roundRect(4, 4, L.W - 8, L.H - 8, 12); ctx.stroke();
+            }
+        }
+        ctx.restore();
+    }
+
     function drawFlash(dt, R) {
         if (flash <= 0) return;
         flash = Math.max(0, flash - dt / 0.7);
@@ -358,6 +394,7 @@
         if (t && !paused) { if (lastTide && t.state !== lastTide) tideFlip(t); lastTide = t.state; }
 
         ctx.globalCompositeOperation = 'lighter';
+        drawThemeOverlay(R);
         drawFlash(stepDt, R);
         drawAmbient(stepDt, R, t);
         drawFlow(stepDt, R, t);

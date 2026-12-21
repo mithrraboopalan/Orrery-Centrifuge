@@ -743,7 +743,9 @@
       this.height = height;
       this.cx = width * 0.5;
       this.cy = height * 0.5;
-      this.stars = this._generateStars(starCount);
+      this.baseStarCount = starCount;
+      this.extraStars = false;
+      this.stars = this._generateStars(starCount * 2);
       this.constellations = this._buildConstellations();
     }
 
@@ -839,7 +841,8 @@
       this._drawConstellations(ctx);
 
       // 5. Twinkling starfield + 4-point diffraction spikes on bright stars
-      for (let i = 0; i < this.stars.length; i++) {
+      const drawCount = this.extraStars ? this.stars.length : Math.min(this.baseStarCount, this.stars.length);
+      for (let i = 0; i < drawCount; i++) {
         const star = this.stars[i];
         const pulse = 0.68 + 0.32 * Math.sin(star.phase);
         const alpha = star.baseAlpha * pulse;
@@ -1623,6 +1626,7 @@
       this.allowedTypes = ["copper", "iron", "gold"];
       this.spawnRate = 0;
       this.spawnCap = CONFIG.ORE_SIMULATION.PARTICLE_COUNT;
+      this.hazardDarkClumps = false;
       this._spawnAcc = 0;
 
       this._seedInitialParticles();
@@ -1643,17 +1647,25 @@
       return list[0];
     }
 
-    setLevelConfig({ oreTypes, oreSpawnRate, oreCap } = {}) {
+    setLevelConfig({ oreTypes, oreSpawnRate, oreCap, hazardDarkClumps, extraStars } = {}) {
       this.allowedTypes = Array.isArray(oreTypes) && oreTypes.length ? oreTypes.slice() : ["copper", "iron", "gold"];
       this.spawnRate = Math.max(0, Number(oreSpawnRate) || 0);
       this.spawnCap = Math.max(6, Math.round(oreCap || CONFIG.ORE_SIMULATION.PARTICLE_COUNT));
+      this.hazardDarkClumps = !!hazardDarkClumps;
       this._spawnAcc = 0;
+      if (window.OrreryBackdrop) {
+        window.OrreryBackdrop.extraStars = !!extraStars;
+      }
 
       // Ensure existing particles match allowed types for this level and respect cap
       if (this.particles.length > this.spawnCap) {
         this.particles.length = this.spawnCap;
       }
       for (let i = 0; i < this.particles.length; i++) {
+        if (!this.hazardDarkClumps && this.particles[i].isHazard) {
+          this.particles[i].isHazard = false;
+          delete this.particles[i].hazardType;
+        }
         if (this.allowedTypes.indexOf(this.particles[i].type) === -1) {
           this._recycleParticle(this.particles[i]);
         }
@@ -1661,6 +1673,18 @@
       const targetSeed = Math.min(this.spawnCap, CONFIG.ORE_SIMULATION.PARTICLE_COUNT);
       while (this.particles.length < targetSeed) {
         this.particles.push(this._createParticle());
+      }
+      // Seed 2 initial dark ore (Fe) clumps immediately when hazardDarkClumps is enabled
+      if (this.hazardDarkClumps && this.particles.filter((p) => p.isHazard).length < 2) {
+        for (let h = 0; h < 2 && this.particles.length > 0; h++) {
+          const clump = this._createParticle(CONFIG.ORE_TYPES.iron);
+          clump.isHazard = true;
+          clump.hazardType = "darkClump";
+          clump.radius = Math.min(9.2, clump.radius * 1.18);
+          clump.mass = 1.5;
+          if (this.particles.length < this.spawnCap) this.particles.push(clump);
+          else this.particles[h] = clump;
+        }
       }
     }
 
@@ -1676,7 +1700,17 @@
       const x = cx + Math.cos(spawnAngle) * r;
       const y = cy + Math.sin(spawnAngle) * r;
 
-      const size = MathUtils.lerp(typeSpec.minSize, typeSpec.maxSize, Math.random());
+      let size = MathUtils.lerp(typeSpec.minSize, typeSpec.maxSize, Math.random());
+      let mass = typeSpec.mass;
+      let isHazard = false;
+      if (this.hazardDarkClumps && typeSpec.id === "iron" && Math.random() < 0.28) {
+        const activeClumps = this.particles.filter((p) => p.isHazard).length;
+        if (activeClumps < 3) {
+          isHazard = true;
+          size = Math.min(9.2, size * 1.18);
+          mass = 1.5;
+        }
+      }
       const drive = primary ? primary.state.currentDrive : 1.0;
       const baseTangentSpeed = (28 + Math.random() * 44) * (drive === 0 ? 1 : Math.sign(drive));
       const tx = -Math.sin(spawnAngle);
@@ -1686,13 +1720,15 @@
         id: this.nextId++,
         type: typeSpec.id,
         shape: typeSpec.shape,
+        isHazard,
+        hazardType: isHazard ? "darkClump" : null,
         position: { x, y },
         velocity: {
           vx: tx * baseTangentSpeed + (Math.random() - 0.5) * 18,
           vy: ty * baseTangentSpeed + (Math.random() - 0.5) * 18,
         },
         radius: size,
-        mass: typeSpec.mass,
+        mass,
         rotation: Math.random() * Math.PI * 2,
         spinSpeed: (Math.random() - 0.5) * 3.2,
         collected: false,
@@ -1764,6 +1800,8 @@
       particle.mass = fresh.mass;
       particle.rotation = fresh.rotation;
       particle.spinSpeed = fresh.spinSpeed;
+      particle.isHazard = fresh.isHazard;
+      particle.hazardType = fresh.hazardType;
       particle.collected = false;
       particle.collectionStatus = CONFIG.ORE_COLLECTION_STATUS.ORBITING;
       particle.collectedBy = null;
@@ -2318,7 +2356,16 @@
       ctx.rotate(p.rotation);
 
       // Subtle luminescence / impact glint
-      if (p.type === "gold" || p.flashTimer > 0 || isHovered) {
+      if (p.isHazard) {
+        const glowR = r * 2.5;
+        const grad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, glowR);
+        grad.addColorStop(0, "rgba(239, 83, 80, 0.55)");
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.type === "gold" || p.flashTimer > 0 || isHovered) {
         const glowR = r * (p.flashTimer > 0 || isHovered ? 2.5 : 2.0);
         const grad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, glowR);
         grad.addColorStop(0, p.flashTimer > 0 ? "rgba(255, 250, 220, 0.65)" : spec.glow);
@@ -2333,25 +2380,42 @@
       this._drawShapePath(ctx, p.shape, r);
 
       const oreGrad = ctx.createLinearGradient(-r, -r, r, r);
-      oreGrad.addColorStop(0, spec.colorLight);
-      oreGrad.addColorStop(0.55, spec.colorMid);
-      oreGrad.addColorStop(1, spec.colorDark);
+      if (p.isHazard) {
+        oreGrad.addColorStop(0, "#4e5664");
+        oreGrad.addColorStop(0.55, "#232834");
+        oreGrad.addColorStop(1, "#0d0f15");
+      } else {
+        oreGrad.addColorStop(0, spec.colorLight);
+        oreGrad.addColorStop(0.55, spec.colorMid);
+        oreGrad.addColorStop(1, spec.colorDark);
+      }
 
       ctx.fillStyle = oreGrad;
       ctx.fill();
 
-      ctx.strokeStyle = isHovered ? "#ffffff" : "rgba(255, 245, 220, 0.72)";
-      ctx.lineWidth = isHovered ? 1.5 : 0.9;
+      ctx.strokeStyle = p.isHazard ? "#ff5252" : (isHovered ? "#ffffff" : "rgba(255, 245, 220, 0.72)");
+      ctx.lineWidth = p.isHazard ? 1.6 : (isHovered ? 1.5 : 0.9);
       ctx.stroke();
 
-      // Inner facet highlight line for metallic crystal depth
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.45, -r * 0.2);
-      ctx.lineTo(0, -r * 0.55);
-      ctx.lineTo(r * 0.35, -r * 0.1);
-      ctx.stroke();
+      if (p.isHazard) {
+        ctx.strokeStyle = "#ff8a80";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.45, -r * 0.45);
+        ctx.lineTo(r * 0.45, r * 0.45);
+        ctx.moveTo(r * 0.45, -r * 0.45);
+        ctx.lineTo(-r * 0.45, r * 0.45);
+        ctx.stroke();
+      } else {
+        // Inner facet highlight line for metallic crystal depth
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.45, -r * 0.2);
+        ctx.lineTo(0, -r * 0.55);
+        ctx.lineTo(r * 0.35, -r * 0.1);
+        ctx.stroke();
+      }
 
       ctx.restore();
     }
@@ -3194,6 +3258,7 @@
 
       this.input = new InputManager(canvas);
       this.backdrop = new AstronomicalBackdrop(CONFIG.LOGICAL_WIDTH, CONFIG.LOGICAL_HEIGHT);
+      window.OrreryBackdrop = this.backdrop;
       this.orrery = new OrrerySystem(CONFIG.LOGICAL_WIDTH * 0.5, CONFIG.LOGICAL_HEIGHT * 0.5);
       this.centrifuges = new CentrifugeSystem(CONFIG.CENTRIFUGES);
       window.centSys = this.centrifuges;

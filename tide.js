@@ -1,11 +1,14 @@
 const TIDE = { EBB: 'EBB', FLOOD: 'FLOOD' };
 
 class TideSystem {
-    constructor({ interval = 12, strength = 70, transition = 1.2, jitter = 0 } = {}) {
+    constructor({ interval = 12, strength = 70, transition = 1.2, jitter = 0, surgeInterval = 0, surgeDuration = 4, surgeMult = 2 } = {}) {
         this.interval = interval;
         this.strength = strength;
         this.transition = transition;
         this.jitter = jitter;
+        this.surgeInterval = surgeInterval;
+        this.surgeDuration = surgeDuration;
+        this.surgeMult = surgeMult;
         this.currentInterval = interval;
         this.reset();
     }
@@ -19,6 +22,9 @@ class TideSystem {
         this.timer = this.currentInterval;
         this.dir = 1;
         this.flash = 0;
+        this.surgeTimer = this.surgeInterval || 0;
+        this.surgeActive = false;
+        this.surgeRemaining = 0;
     }
     switchState() {
         this.state = this.state === TIDE.EBB ? TIDE.FLOOD : TIDE.EBB;
@@ -29,6 +35,24 @@ class TideSystem {
     update(dt) {
         this.timer -= dt;
         if (this.timer <= 0) this.switchState();
+        if (this.surgeInterval > 0) {
+            if (this.surgeActive) {
+                this.surgeRemaining -= dt;
+                if (this.surgeRemaining <= 0) {
+                    this.surgeActive = false;
+                    this.surgeTimer = this.surgeInterval;
+                }
+            } else {
+                this.surgeTimer -= dt;
+                if (this.surgeTimer <= 0) {
+                    this.surgeActive = true;
+                    this.surgeRemaining = this.surgeDuration || 4;
+                    this.flash = 1;
+                }
+            }
+        } else {
+            this.surgeActive = false;
+        }
         const target = this.state === TIDE.EBB ? 1 : -1;
         const step = (2 / this.transition) * dt;
         this.dir += Math.max(-step, Math.min(step, target - this.dir));
@@ -39,7 +63,8 @@ class TideSystem {
         const vel = p.velocity || p;
         const dx = pos.x - cx, dy = pos.y - cy;
         const r = Math.hypot(dx, dy) || 1;
-        const a = this.strength * this.dir * dt;
+        const mult = this.surgeActive ? (this.surgeMult || 2) : 1;
+        const a = this.strength * mult * this.dir * dt;
         vel.vx += (-dy / r) * a;
         vel.vy += (dx / r) * a;
     }

@@ -1,10 +1,12 @@
 /// Retrograde planetary arms: each arm has its own speed, reversal interval,
 // smooth slow-down -> stop -> reverse, and a direction indicator HUD.
 class RetrogradeArm {
-    constructor({ name, baseSpeed = 0.6, interval = 10, retrograde = true, startDir = 1, accel = null }) {
+    constructor({ name, baseSpeed = 0.6, interval = 10, minInterval = 0, maxInterval = 0, retrograde = true, startDir = 1, accel = null }) {
         this.name = name;
         this.baseSpeed = baseSpeed;        // rad/s at full speed
         this.interval = interval;          // seconds between reversals
+        this.minInterval = minInterval;
+        this.maxInterval = maxInterval;
         this.retrograde = retrograde;      // false = this arm never reverses
         this.dir = startDir;               // +1 prograde, -1 retrograde
         this.accel = accel || baseSpeed / 1.5; // reversal takes about 3 seconds
@@ -14,13 +16,20 @@ class RetrogradeArm {
         this.flash = 0;
     }
 
+    nextInterval() {
+        if (this.minInterval > 0 && this.maxInterval >= this.minInterval) {
+            return +(this.minInterval + Math.random() * (this.maxInterval - this.minInterval)).toFixed(2);
+        }
+        return this.interval;
+    }
+
     // Call once per frame. Returns the angle change to apply to the arm.
     step(dt) {
         if (this.retrograde) {
             this.timer -= dt;
             if (this.timer <= 0) {
                 this.dir *= -1;
-                this.timer += this.interval;
+                this.timer = this.nextInterval();
                 this.flash = 1;
             }
         }
@@ -48,7 +57,7 @@ class RetrogradeSystem {
     omega(i) { return this.arms[i].omega; }
     angle(i) { return this.arms[i].angle; }
     forceReverse() {
-        this.arms.forEach(a => { a.dir *= -1; a.timer = a.interval; a.flash = 1; });
+        this.arms.forEach(a => { a.dir *= -1; a.timer = a.nextInterval ? a.nextInterval() : a.interval; a.flash = 1; });
     }
 
     drawHud(ctx, x, y, w = 216) {
@@ -142,7 +151,7 @@ window.resetRetro = () => {
     list.forEach(a => {
         a.dir = a.__d0 !== undefined ? a.__d0 : 1;
         a.omega = a.baseSpeed * a.dir;
-        a.timer = a.interval;
+        a.timer = a.nextInterval ? a.nextInterval() : a.interval;
         a.angle = 0;
         a.flash = 0;
     });

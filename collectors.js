@@ -24,22 +24,24 @@
     const fx = [];
     window.collectorStats = { counts, get rejected() { return rejected; } };                   // visual effects
     window.resetCollectorStats = () => {
-        counts.Cu = counts.Fe = counts.Au = 0; rejected = 0; lastMistakeTime = -1000; fx.length = 0;
+        counts.Cu = counts.Fe = counts.Au = 0; if ('Co' in counts) counts.Co = 0;
+        rejected = 0; lastMistakeTime = -1000; fx.length = 0;
         if (window.oreSys && window.oreSys.particles) {
             window.oreSys.particles.forEach(p => { p.mistakeCounted = false; p.__counted = false; });
         }
     };
     window.resetMistakeCooldown = () => { lastMistakeTime = -1000; };
 
-    function addMistake(ore, reason) {
+    function addMistake(ore, reason, opts) {
         if (!ore || ore.mistakeCounted || ore.__counted) return false;
+        const o = opts || {};
         const lv = window.gameLevel || 1;
         const cfg = window.LEVELS && window.LEVELS[lv];
         const laneState = window.laneMode && window.level2Debug && window.level2Debug.state;
         const ds = window.difficulty && window.difficulty.state;
         const tNow = laneState ? laneState.time : performance.now() / 1000;
 
-        if (laneState && cfg) {
+        if (laneState && cfg && !o.bypassGrace) {
             const startGrace = cfg.mistakeStartGrace || 0;
             const tideGrace = cfg.mistakeTideGrace || 0;
             const retroGrace = cfg.mistakeRetroGrace || 0;
@@ -50,11 +52,11 @@
         }
 
         const cd = (cfg && cfg.mistakeCooldown != null) ? cfg.mistakeCooldown : 0.8;
-        if (tNow - lastMistakeTime < cd) return false;
+        if (!o.bypassCooldown && (tNow - lastMistakeTime < cd)) return false;
 
         ore.mistakeCounted = true;
         ore.__counted = true;
-        lastMistakeTime = tNow;
+        if (!o.bypassCooldown) lastMistakeTime = tNow;
 
         let total;
         if (laneState) {

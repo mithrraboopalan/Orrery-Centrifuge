@@ -453,8 +453,8 @@
         panel(c, y, h, col, 5 + 12 * t.flash);
         c.save(); c.translate(0, y);
 
-        label(c, 'TIDE', 10, 14);
-        c.textAlign = 'right'; c.fillStyle = col; c.font = 'bold 10.5px monospace';
+        label(c, t.surgeActive ? 'TIDE · SURGE 2X!' : 'TIDE', 10, 14);
+        c.textAlign = 'right'; c.fillStyle = t.surgeActive ? '#ffd54f' : col; c.font = 'bold 10.5px monospace';
         c.fillText(Math.max(0, t.timer).toFixed(1) + 's', CFG.w - 10, 14);
 
         c.textAlign = 'left';
@@ -462,8 +462,8 @@
         c.fillStyle = col; c.font = 'bold 21px serif';
         c.fillText(t.state, 10, 37);
         c.shadowBlur = 0;
-        c.font = '9px monospace'; c.fillStyle = COL.text;
-        c.fillText(ebb ? 'current: clockwise' : 'current: counter-clockwise', 10, 50);
+        c.font = '9px monospace'; c.fillStyle = t.surgeActive ? '#ffd54f' : COL.text;
+        c.fillText(t.surgeActive ? 'SURGE: 2x speed (' + Math.max(0, t.surgeRemaining).toFixed(1) + 's)' : (ebb ? 'current: clockwise' : 'current: counter-clockwise'), 10, 50);
 
         circArrow(c, CFG.w - 25, 32, 11, spin, t.dir >= 0 ? 1 : -1, col);
 

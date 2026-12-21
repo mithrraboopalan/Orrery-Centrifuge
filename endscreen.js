@@ -150,7 +150,7 @@
     // ---------------------------------------------------------------- screen
     const style = document.createElement('style');
     style.textContent = `
-  #es-screen{position:fixed;inset:0;z-index:920;display:flex;align-items:center;justify-content:center;padding:16px;
+  #es-screen{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;
     font-family:Georgia,'Times New Roman',serif;color:#e8dcb5;overflow:auto;animation:esFade .45s ease;
     background:rgba(3,4,14,.78);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
   #es-screen.es-lose{background:rgba(22,3,6,.8)}
@@ -187,10 +187,11 @@
   .es-rows td:last-child{text-align:right;color:#f5d76e}
   .es-rows .neg{color:#ef9a9a}.es-rows .pos{color:#a5d6a7}
   .es-tip{margin:0 0 10px;font-size:12px;line-height:1.5;color:#b9a98a}
-  .es-btns{display:flex;flex-direction:column;gap:8px;margin-top:6px}
-  .es-btn{padding:12px;font:700 14px Georgia,serif;letter-spacing:.2em;text-transform:uppercase;border-radius:9px;cursor:pointer;
+  .es-btns{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:6px}
+  .es-btn{width:100%;padding:12px;font:700 14px Georgia,serif;letter-spacing:.2em;text-transform:uppercase;border-radius:9px;cursor:pointer;
     color:#f5d76e;background:rgba(18,16,30,.9);border:2px solid #8a6d1f;transition:filter .12s,transform .12s,box-shadow .12s}
   .es-btn.es-primary{color:#2a1d04;border-color:#f5d76e;background:linear-gradient(180deg,#f7e08a,#d4af37 45%,#a67c12)}
+  .es-btn.es-next-big{padding:15px 18px;font-size:16px;letter-spacing:.22em;box-shadow:0 0 22px rgba(245,215,110,.35)}
   .es-btn:hover:not(:disabled),.es-btn:focus-visible{filter:brightness(1.15);outline:none;transform:translateY(-1px);
     box-shadow:0 0 22px rgba(245,215,110,.5)}
   .es-btn:disabled{opacity:.35;cursor:not-allowed}
@@ -201,6 +202,10 @@
     function closeScreen() {
         if (S.anim) { cancelAnimationFrame(S.anim); S.anim = 0; }
         if (S.screen) { S.screen.remove(); S.screen = null; }
+        const oldC = document.getElementById('lv-complete');
+        if (oldC) oldC.remove();
+        const oldF = document.getElementById('lv-fail');
+        if (oldF) oldF.remove();
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     }
     function go(n) {
@@ -221,11 +226,12 @@
             return;
         }
         if (a === 'next') {
+            if (window.OrreryProgress) window.OrreryProgress.unlock(level + 1);
             window.orreryCarryScore = prevTotal;
         } else if (a === 'playagain') {
             window.orreryCarryScore = 0;
         } else if (a === 'restart') {
-            if (level === 1 || level === 3 || level === 4) window.orreryCarryScore = 0;
+            if (level === 1) window.orreryCarryScore = 0;
         }
         unfreeze();                                      // unfreeze first, then reset
         go(a === 'next' ? level + 1 : (a === 'playagain' ? 1 : level));
@@ -236,20 +242,12 @@
         const el = document.createElement('div');
         el.id = 'es-screen';
         el.className = d.win ? 'es-win' : 'es-lose';
-        const isL1Win = d.win && d.level === 1;
-        const isL2Win = d.win && d.level === 2;
-        const isL3Win = d.win && d.level === 3;
-        const isL4Win = d.win && d.level === 4;
-        const isStageWin = isL2Win || isL3Win || isL4Win;
         const isFinalWin = d.win && !d.hasNext;
         const eyebrow = 'LEVEL ' + d.level + (d.name ? '  -  ' + d.name : '');
         const sub = d.win
-            ? (isL1Win ? 'Copper, Iron, and Gold sorted! Ready for the Dual-Lane chamber.'
-                : (isL2Win ? 'Both lanes are sorted in harmonic balance!'
-                    : (isL3Win ? 'Both Tidal Surge lanes mastered across four ores!'
-                        : (isL4Win ? 'Retrograde Storm tamed! All four ores sorted across both lanes.'
-                            : (d.hasNext ? 'All required ore is sorted. The next celestial chamber awaits.'
-                                : 'ALL LEVELS COMPLETE! Total Score: ' + d.total.toLocaleString('en-US'))))))
+            ? (isFinalWin
+                ? 'All five celestial chambers mastered! Total Score: ' + d.total.toLocaleString('en-US')
+                : 'Goals complete! Proceed to Level ' + (d.level + 1) + ' or replay this chamber.')
             : (d.reason === 'time' ? 'The clock reached zero before the collectors were filled.'
                 : 'Too much ore went into the wrong collectors and the gears seized.');
         const stars = d.win ? '<div class="es-stars">' + [1, 2, 3].map(i => '<span class="' + (i <= d.stars ? 'on' : '') + '">&#9733;</span>').join('') + '</div>' : '';
@@ -264,17 +262,25 @@
             '<tr><td>Time used</td><td>' + fmt(d.used) + (d.limit ? ' of ' + fmt(d.limit) : '') + '</td></tr>' +
             (isFinalWin ? '<tr><td>Total Orrery Time</td><td>' + fmt(d.campaignTime) + '</td></tr>' +
                 '<tr><td>Total Orrery Mistakes</td><td>' + d.campaignMistakes + '</td></tr>' : '') +
-            '<tr><td>Result</td><td>' + (isFinalWin ? 'ALL LEVELS COMPLETE' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
+            '<tr><td>Result</td><td>' + (isFinalWin ? 'ORRERY COMPLETED' : (d.win ? 'LEVEL CLEARED' : (d.reason === 'time' ? 'TIME UP' : 'OUT OF MISTAKES'))) + '</td></tr>';
         const tip = !d.win && TIPS[d.level] ? '<p class="es-tip">' + TIPS[d.level][d.reason === 'time' ? 'time' : 'mistakes'] + '</p>' : '';
-        const primary = (isL2Win || isFinalWin) ? 'playagain' : ((isL3Win || isL4Win) ? 'restart' : (d.win && d.hasNext ? 'next' : 'restart'));
-        const titleText = isL1Win ? 'LEVEL COMPLETE' : ((isStageWin || isFinalWin) ? 'YOU WIN' : (d.win ? 'VICTORY' : 'GAME OVER'));
-        const titleStyle = isL1Win ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '';
-        const btnsHtml = (isStageWin || isFinalWin)
-            ? '<button class="es-btn es-primary" data-a="' + primary + '">Play Again</button>' +
-              '<button class="es-btn" data-a="menu">Main Menu</button>'
-            : ((d.win && d.hasNext ? '<button class="es-btn es-primary" data-a="next">Next Level</button>' : '') +
-               '<button class="es-btn' + (primary === 'restart' ? ' es-primary' : '') + '" data-a="restart">' + (d.win ? 'Replay Level ' + d.level : 'Retry') + '</button>' +
-               '<button class="es-btn" data-a="menu">Main Menu</button>');
+
+        // Win (L1..L4): [NEXT LEVEL] (primary gold), [RETRY], [MENU]
+        // Win (L5): "YOU COMPLETED THE ORRERY!" + [PLAY AGAIN], [MENU]
+        // Lose: [RETRY], [MENU] only
+        const primary = d.win ? (d.hasNext ? 'next' : 'playagain') : 'restart';
+        const titleText = isFinalWin ? 'YOU COMPLETED THE ORRERY!' : (d.win ? 'LEVEL ' + d.level + ' COMPLETE' : 'GAME OVER');
+        const titleStyle = isFinalWin ? ' style="font-size:clamp(22px,3.6vw,30px);letter-spacing:.08em"' : (d.win ? ' style="font-size:clamp(24px,4vw,34px);letter-spacing:.08em"' : '');
+        const btnsHtml = d.win
+            ? (d.hasNext
+                ? '<button class="es-btn es-primary es-next-big" data-a="next">Next Level</button>' +
+                  '<button class="es-btn" data-a="restart">Retry</button>' +
+                  '<button class="es-btn" data-a="menu">Menu</button>'
+                : '<button class="es-btn es-primary es-next-big" data-a="playagain">Play Again</button>' +
+                  '<button class="es-btn" data-a="menu">Menu</button>')
+            : '<button class="es-btn es-primary" data-a="restart">Retry</button>' +
+              '<button class="es-btn" data-a="menu">Menu</button>';
+
         el.innerHTML =
             '<div class="es-card">' +
             '<div class="es-eyebrow">' + eyebrow + '</div>' +
@@ -285,10 +291,12 @@
             '<div class="es-chips">' + chips + '</div>' +
             '<table class="es-rows">' + rows + '</table>' + tip +
             '<div class="es-btns">' + btnsHtml + '</div>' +
-            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT' : ((isStageWin || isFinalWin) ? 'PLAY AGAIN' : (d.win ? 'REPLAY' : 'RETRY'))) + ' &nbsp; R = RESTART' + (d.hasNext && !isStageWin ? ' &nbsp; N = NEXT' : '') + '</div>' +
+            '<div class="es-hint">ENTER = ' + (primary === 'next' ? 'NEXT LEVEL' : (primary === 'playagain' ? 'PLAY AGAIN' : 'RETRY')) + ' &nbsp; R = RETRY &nbsp; ESC = MENU</div>' +
             '</div>';
         document.body.appendChild(el);
         S.screen = el;
+        const btnsShown = [...el.querySelectorAll('.es-btn')].map(b => b.textContent.trim());
+        if (d.win) console.log('Level ' + d.level + ' won -> showing buttons:', btnsShown);
         el.addEventListener('click', e => {
             const b = e.target.closest('[data-a]');
             if (b && !b.disabled) act(b.dataset.a);
@@ -342,7 +350,11 @@
                 ? a : el.querySelector('.es-primary');
             if (target) target.click();
         } else if ((k === 'r' || k === 'R') && !e.repeat) {
-            const b = el.querySelector('[data-a="restart"]'); if (b) b.click();
+            const b = el.querySelector('[data-a="restart"]') || el.querySelector('[data-a="playagain"]');
+            if (b) b.click();
+        } else if (k === 'Escape' && !e.repeat) {
+            e.preventDefault();
+            const b = el.querySelector('[data-a="menu"]'); if (b) b.click();
         } else if ((k === 'n' || k === 'N') && !e.repeat) {
             const b = el.querySelector('[data-a="next"]:not([disabled])'); if (b) b.click();
         } else if (k.indexOf('Arrow') === 0) {

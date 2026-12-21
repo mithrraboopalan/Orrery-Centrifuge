@@ -10,6 +10,7 @@
         1: {
             level: 1,
             title: 'Tutorial Room',
+            subtitle: 'Apprentice Calibration',
             name: 'APPRENTICE',
             badge: 'TUTORIAL · 1 ARM',
             color: '#81c784',
@@ -26,7 +27,9 @@
             tideJitter: 0,
             tideTransition: 2,
             tideStrength: 45,
+            tideSurgeInterval: 0,
             oreTypes: ['copper', 'iron', 'gold'],
+            spawnRateMult: 0.7,
             oreSpawnRate: 0.7,
             oreCap: 14,
             targets: { Cu: 5, Fe: 5, Au: 3 },
@@ -39,11 +42,15 @@
             turbulence: 0,
             pulse: 0,
             vmax: 240,
-            preciseSplit: false
+            preciseSplit: false,
+            hazardDarkClumps: false,
+            hazardComets: false,
+            visualTheme: 'classic'
         },
         2: {
             level: 2,
             title: 'Dual Lanes',
+            subtitle: 'Counter-Current Chambers',
             name: 'MASTER',
             badge: 'MASTER · 3 ARMS',
             color: '#ef9a9a',
@@ -61,7 +68,9 @@
             tideJitter: 0,
             tideTransition: 0.9,
             tideStrength: 100,
+            tideSurgeInterval: 0,
             oreTypes: ['copper', 'iron', 'gold'],
+            spawnRateMult: 0.65,
             oreSpawnRate: 0.65,
             oreCap: 30,
             targets: { Cu: 2, Fe: 2, Au: 1 },
@@ -74,37 +83,45 @@
             turbulence: 45,
             pulse: 35,
             vmax: 218,
-            preciseSplit: false
+            preciseSplit: false,
+            hazardDarkClumps: false,
+            hazardComets: false,
+            visualTheme: 'dual'
         },
         3: {
             level: 3,
             title: 'Tidal Surge',
+            subtitle: 'Twin High-Current Gates',
             name: 'SURGE',
             badge: '4 ORES · HIGH TIDE',
             color: '#4fc3f7',
-            desc: 'Cobalt ore joins the chamber. Shorter HIGH tides, tighter gate windows, fewer mistakes.',
-            tip: '4th ore Cobalt (Co) + tighter gate windows.',
-            timeLimit: 210,
-            mistakeLimit: 18,
-            lives: 3,
-            mistakesPerLife: 6,
+            desc: '2 lanes, 8s HIGH tide, 7s open / 4s closed gates, 4 ores including Cobalt.',
+            tip: 'HIGH 8s tide · gates 7s open / 4s shut.',
+            timeLimit: 150,
+            mistakeLimit: 10,
+            lives: 2,
+            mistakesPerLife: 5,
             mistakeDiv: 1,
             mistakeCooldown: 0.8,
-            mistakeRecoveryEvery: 6,
             mistakeStartGrace: 3,
-            mistakeTideGrace: 3,
+            mistakeTideGrace: 2,
             tideWarning: 1.5,
             grace: 3,
             tideInterval: 8.0,
             tideJitter: 0,
             tideTransition: 0.7,
             tideStrength: 135,
+            tideSurgeInterval: 0,
             oreTypes: ['copper', 'iron', 'gold', 'cobalt'],
-            oreSpawnRate: 1.1,
-            oreCap: 32,
+            spawnRateMult: 1.0,
+            oreSpawnRate: 1.0,
+            oreCap: 30,
             targets: { Cu: 2, Fe: 2, Au: 1, Co: 1 },
             lanes: 2,
-            gateOpenFraction: 0.85,
+            gateOpenSec: 7.0,
+            gateClosedSec: 4.0,
+            gateJitter: 0,
+            gateOpenFraction: 7 / 11,
             armCount: 3,
             armSpeed: 1.35,
             retroScale: 0.55,
@@ -112,87 +129,114 @@
             turbulence: 52,
             pulse: 42,
             vmax: 306,
-            preciseSplit: false
+            preciseSplit: false,
+            hazardDarkClumps: false,
+            hazardComets: false,
+            visualTheme: 'blue'
         },
         4: {
             level: 4,
             title: 'Retrograde Storm',
+            subtitle: 'Reversals & Dark Clumps',
             name: 'STORM',
-            badge: 'RAPID REVERSALS',
-            color: '#ffb74d',
-            desc: 'Frequent retrograde arm flips, compressed chamber cap, larger dual-lane quotas.',
-            tip: '30 mistakes · -1 per 4 sorted · watch flips.',
-            timeLimit: 210,
-            mistakeLimit: 30,
-            lives: 3,
-            mistakesPerLife: 10,
+            badge: 'DARK CLUMPS · ~6S FLIPS',
+            color: '#e066ff',
+            desc: '3 arms reverse ~6s, 2 lanes (5s/4s), dark Fe clumps to avoid, +30% targets.',
+            tip: 'Avoid dark Fe clumps! Arms flip ~6s.',
+            timeLimit: 140,
+            mistakeLimit: 8,
+            lives: 2,
+            mistakesPerLife: 4,
             mistakeDiv: 1,
-            mistakeCooldown: 1.2,
-            mistakeRecoveryEvery: 4,
-            mistakeStartGrace: 4,
+            mistakeCooldown: 0.8,
+            mistakeStartGrace: 3,
             mistakeRetroGrace: 2,
             retroWarning: 1.5,
-            absorbWrongOnly: true,
-            grace: 4,
+            absorbWrongOnly: false,
+            grace: 3,
             tideInterval: 7.0,
             tideJitter: 0,
             tideTransition: 0.6,
             tideStrength: 155,
+            tideSurgeInterval: 0,
             oreTypes: ['copper', 'iron', 'gold', 'cobalt'],
-            oreSpawnRate: 1.15,
-            oreCap: 22,
-            targets: { Cu: 2, Fe: 2, Au: 2, Co: 1 },
+            spawnRateMult: 1.3,
+            oreSpawnRate: 1.3,
+            oreCap: 24,
+            targets: { Cu: 3, Fe: 2, Au: 2, Co: 1 },
             lanes: 2,
-            gateOpenFraction: 1.0,
+            gateOpenSec: 5.0,
+            gateClosedSec: 4.0,
+            gateJitter: 0,
+            gateOpenFraction: 5 / 9,
             armCount: 3,
             armSpeed: 1.55,
-            retroScale: 0.38,
+            retroInterval: 6.0,
+            retroScale: 0.6,
             reverse: true,
             turbulence: 60,
             pulse: 48,
-            vmax: 324,
-            preciseSplit: false
+            vmax: 320,
+            preciseSplit: false,
+            hazardDarkClumps: true,
+            hazardComets: false,
+            visualTheme: 'purpleRed',
+            armTrails: true
         },
         5: {
             level: 5,
             title: 'Grand Orrery',
+            subtitle: 'Tri-Lane Comet Gauntlet',
             name: 'GRAND ORRERY',
-            badge: 'FINAL · EXACT SPLIT',
-            color: '#ce93d8',
-            desc: 'Unpredictable jittered tides, brief gates, peak speed, and exact per-sector ore split quotas.',
-            tip: '25 limits · -1 per 4 · exact quota split!',
-            timeLimit: 240,
-            mistakeLimit: 25,
-            lives: 5,
-            mistakesPerLife: 5,
+            badge: '3 LANES · SURGES · COMETS',
+            color: '#ffd54f',
+            desc: '3 lanes (3.5s/4s jittered), 2x surge every 20s, random 3-5s flips, clumps + comets, exact split.',
+            tip: '3 lanes · 2x surge 20s · dodge comets & clumps!',
+            timeLimit: 130,
+            mistakeLimit: 6,
+            lives: 2,
+            mistakesPerLife: 3,
             mistakeDiv: 1,
-            mistakeCooldown: 1.2,
-            mistakeRecoveryEvery: 4,
-            mistakeStartGrace: 5,
+            mistakeCooldown: 0.9,
+            mistakeStartGrace: 4,
             mistakeTideGrace: 2,
             mistakeRetroGrace: 2,
             tideWarning: 1.5,
             retroWarning: 1.5,
             absorbWrongOnly: true,
-            grace: 5,
-            tideInterval: 4.8,
+            grace: 4,
+            tideInterval: 5.0,
             tideJitter: 1.5,
             tideTransition: 0.5,
-            tideStrength: 185,
+            tideStrength: 170,
+            tideSurgeInterval: 20.0,
+            tideSurgeDuration: 4.0,
+            tideSurgeMult: 2.0,
             oreTypes: ['copper', 'iron', 'gold', 'cobalt'],
-            oreSpawnRate: 1.68,
-            oreCap: 34,
+            spawnRateMult: 1.7,
+            oreSpawnRate: 1.7,
+            oreCap: 18,
             targets: { Cu: 3, Fe: 3, Au: 2, Co: 2 },
-            lanes: 2,
-            gateOpenFraction: 0.90,
+            lanes: 3,
+            gateOpenSec: 3.5,
+            gateClosedSec: 4.0,
+            gateJitter: 0.8,
+            gateOpenFraction: 3.5 / 7.5,
             armCount: 3,
             armSpeed: 1.75,
-            retroScale: 0.30,
+            retroIntervalMin: 3.0,
+            retroIntervalMax: 5.0,
+            retroScale: 0.4,
             reverse: true,
             turbulence: 68,
             pulse: 56,
-            vmax: 323,
-            preciseSplit: true
+            vmax: 330,
+            preciseSplit: true,
+            hazardDarkClumps: true,
+            hazardComets: true,
+            visualTheme: 'goldGrand',
+            extraStars: true,
+            pulsingBorder: true
         }
     };
     window.LEVELS = LEVELS;
@@ -243,7 +287,10 @@
                 const ratio = +(expectedSupply / need).toFixed(2);
                 return (!best || ratio < best.ratio) ? { sym, need, expectedSupply: +expectedSupply.toFixed(1), ratio } : best;
             }, null);
-            const openWindowSec = +(cfg.timeLimit * cfg.gateOpenFraction).toFixed(1);
+            const openFrac = (cfg.gateOpenSec && cfg.gateClosedSec)
+                ? cfg.gateOpenSec / (cfg.gateOpenSec + cfg.gateClosedSec)
+                : (cfg.gateOpenFraction || 1);
+            const openWindowSec = +(cfg.timeLimit * openFrac).toFixed(1);
             const ok = totalSpawned >= totalTargets * 3 && bottleneck.ratio >= 2.0 && openWindowSec >= totalTargets * 1.5;
             if (!ok) allOk = false;
             rows.push({
@@ -273,7 +320,7 @@
 
     const S = {
         level: 1, step: 0, stepT: 0, done: false, t0: performance.now(), rot: 0,
-        lastTide: null, tideFlipped: false, banner: 0, bannerText: ''
+        lastTide: null, tideFlipped: false, banner: 0, bannerText: '', bannerSub: ''
     };
 
     const counts = () => (window.collectorStats ? window.collectorStats.counts : { Cu: 0, Fe: 0, Au: 0 });
@@ -340,12 +387,23 @@
             window.tide.transition = cfg.tideTransition;
             window.tide.jitter = cfg.tideJitter || 0;
             window.tide.strength = cfg.tideStrength;
+            window.tide.surgeInterval = cfg.tideSurgeInterval || 0;
+            window.tide.surgeDuration = cfg.tideSurgeDuration || 4;
+            window.tide.surgeMult = cfg.tideSurgeMult || 2;
             window.tide.reset();
         }
         if (window.hudCfg) window.hudCfg.mistakesPerLife = cfg.mistakesPerLife;
-        S.bannerText = 'LEVEL ' + level + '  -  ' + cfg.title.toUpperCase();
-        S.banner = 2.6;
+        S.bannerText = 'LEVEL ' + level + ': ' + cfg.title.toUpperCase();
+        S.bannerSub = cfg.subtitle || '';
+        S.banner = 2.0;
+        console.log('[Level ' + level + ' Active Config]', cfg);
     }
+    window.triggerLevelBanner = function (level) {
+        const cfg = LEVELS[level || S.level] || LEVELS[1];
+        S.bannerText = 'LEVEL ' + cfg.level + ': ' + cfg.title.toUpperCase();
+        S.bannerSub = cfg.subtitle || '';
+        S.banner = 2.0;
+    };
 
     window.addEventListener('orrery:start', e => {
         const level = (e.detail && e.detail.level) || 1;
@@ -395,6 +453,7 @@
     }
     function complete() {
         S.done = true;
+        if (window.OrreryProgress) window.OrreryProgress.unlock(2);
         const c = counts(), mist = window.collectorStats ? window.collectorStats.rejected : 0;
         const secs = Math.round((performance.now() - S.t0) / 1000);
         box = document.createElement('div');
@@ -506,16 +565,27 @@
 
     function drawBanner(c, dt) {
         S.banner -= dt;
-        const a = Math.min(1, S.banner / 0.6);
+        const a = Math.min(1, S.banner / 0.5);
         c.save();
         c.globalAlpha = a;
         c.font = 'bold 26px serif';
-        const w = c.measureText(S.bannerText).width + 60;
-        c.fillStyle = 'rgba(10,10,24,0.85)'; c.strokeStyle = COL.gold; c.lineWidth = 2;
-        c.beginPath(); c.roundRect(640 - w / 2, 318, w, 52, 10); c.fill(); c.stroke();
+        const w1 = c.measureText(S.bannerText).width;
+        c.font = '13px monospace';
+        const w2 = S.bannerSub ? c.measureText(S.bannerSub).width : 0;
+        const w = Math.max(w1, w2) + 64;
+        const h = S.bannerSub ? 70 : 52;
+        c.fillStyle = 'rgba(10,10,24,0.88)'; c.strokeStyle = COL.gold; c.lineWidth = 2;
+        c.beginPath(); c.roundRect(640 - w / 2, 310, w, h, 10); c.fill(); c.stroke();
         c.fillStyle = COL.goldHi; c.textAlign = 'center';
+        c.font = 'bold 26px serif';
         c.shadowColor = COL.gold; c.shadowBlur = 12;
-        c.fillText(S.bannerText, 640, 354);
+        c.fillText(S.bannerText, 640, 344);
+        if (S.bannerSub) {
+            c.shadowBlur = 0;
+            c.font = '12.5px monospace';
+            c.fillStyle = '#cbbf94';
+            c.fillText(S.bannerSub, 640, 366);
+        }
         c.restore();
     }
 

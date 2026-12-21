@@ -15,7 +15,7 @@
     const ANGLE_KEYS = ['angle', 'rotation', 'theta', 'phase', 'armAngle', 'currentAngle'];
     const LEN_KEYS = ['armLength', 'length', 'reach', 'armRadius'];
 
-    const S = { sel: -1, offsets: [], drag: false, mouse: { x: 0, y: 0 }, keys: {}, atLimit: false, logged: new Set() };
+    const S = { sel: -1, offsets: [], knockTimers: [], drag: false, mouse: { x: 0, y: 0 }, keys: {}, atLimit: false, logged: new Set() };
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
     const arms = () => {
@@ -125,9 +125,13 @@
     function update(dt) {
         const list = arms();
         while (S.offsets.length < list.length) S.offsets.push(0);
+        while (S.knockTimers.length < list.length) S.knockTimers.push(0);
+        for (let k = 0; k < S.knockTimers.length; k++) {
+            if (S.knockTimers[k] > 0) S.knockTimers[k] = Math.max(0, S.knockTimers[k] - dt);
+        }
         S.atLimit = false;
         const i = S.sel, c = list[i];
-        if (!c) return;
+        if (!c || S.knockTimers[i] > 0) return;
         const g = geom(c, i);
         if (g.angle == null) return;
         const old = S.offsets[i];
@@ -292,6 +296,29 @@
         frame();
         requestAnimationFrame(loop);
     })(last);
+    window.knockCentrifugeArm = (armIdx, deflectionRad = 0.5, durationSec = 1.5) => {
+        const list = arms();
+        const entry = list[armIdx];
+        if (!entry) return false;
+        while (S.offsets.length < list.length) S.offsets.push(0);
+        while (S.knockTimers.length < list.length) S.knockTimers.push(0);
+        const prev = S.offsets[armIdx] || 0;
+        const next = clamp(prev + deflectionRad, -CFG.maxOffset, CFG.maxOffset);
+        const delta = next - prev;
+        if (entry.cent) {
+            const cfg = entry.config;
+            if (cfg && !Array.isArray(cfg.armPhaseOffsets)) {
+                const n = cfg.armCount || entry.state.armAngles.length;
+                cfg.armPhaseOffsets = Array.from({ length: n }, (_, k) => (k / n) * Math.PI * 2);
+            }
+            if (cfg && cfg.armPhaseOffsets) cfg.armPhaseOffsets[entry.armIndex] += delta;
+            entry.state.armAngles[entry.armIndex] += delta;
+            if (typeof entry.cent._recomputeKinematics === 'function') entry.cent._recomputeKinematics();
+        }
+        S.offsets[armIdx] = next;
+        S.knockTimers[armIdx] = durationSec;
+        return true;
+    };
     window.controlsReset = () => {
         const list = arms();
         for (let i = 0; i < S.offsets.length; i++) {
@@ -304,6 +331,6 @@
                 }
             }
         }
-        S.sel = -1; S.drag = false; S.keys = {}; S.offsets = []; S.atLimit = false;
+        S.sel = -1; S.drag = false; S.keys = {}; S.offsets = []; S.knockTimers = []; S.atLimit = false;
     };
 })();
